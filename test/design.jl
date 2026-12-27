@@ -85,7 +85,7 @@ turned(a, degrees; shift = 0) = (z = complex.(a.x, a.y) .* cis(oftype(a.x[1], de
         try
             flapped = deflect_flap(foil, angle; x, yt)
             @test crossings(flapped) == 0
-            @test XFoil.check_shape(flapped) === flapped
+            @test JLXFoil.check_shape(flapped) === flapped
         catch e
             e isa ArgumentError || rethrow()
             refused += 1
@@ -125,7 +125,7 @@ turned(a, degrees; shift = 0) = (z = complex.(a.x, a.y) .* cis(oftype(a.x[1], de
     @test nose_radius(Airfoil("", [1, 0.5, 0, 0, 0.5, 1.0], [0, 0.1, 0, 0, -0.1, 0])) == 0
     keep = [1:10:110; 111:239]
     @test nose_radius(Airfoil("", naca_airfoil(12).x[keep], naca_airfoil(12).y[keep])) ≈ nose_radius(naca_airfoil(12)) rtol = 0.02
-    @test XFoil.merge_short_segments!(ComplexF64[0, 1, 1, 1.01, 2], 0.2) == [0, 1, 1, 1.01, 2]
+    @test JLXFoil.merge_short_segments!(ComplexF64[0, 1, 1, 1.01, 2], 0.2) == [0, 1, 1, 1.01, 2]
     dropped = deflect_flap(foil, 90; x = 0.85)
     @test move_thickness_camber(dropped).y == dropped.y
     @test_throws ArgumentError move_thickness_camber(dropped; x_thickness = 0.4)

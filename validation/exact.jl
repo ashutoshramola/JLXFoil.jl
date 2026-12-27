@@ -90,32 +90,32 @@ end
 "The state at `x` for a given speed `u`, starting from the guess `q`."
 function state_at(link, flow, q, x, u)
     for _ in 1:50
-        y, slopes = XFoil.linearize(p -> XFoil.equations(link, flow, XFoil.LayerState(promote(p..., u)...), x, 0.0)[1], SVector(q.shear, q.θ, q.δ))
+        y, slopes = JLXFoil.linearize(p -> JLXFoil.equations(link, flow, JLXFoil.LayerState(promote(p..., u)...), x, 0.0)[1], SVector(q.shear, q.θ, q.δ))
         step = -(slopes \ y)
         size = max(abs(step[2] / q.θ), abs(step[3] / q.δ))
         limited = step * min(1, 0.3 / size)
-        q = XFoil.LayerState(q.shear + limited[1], q.θ + limited[2], q.δ + limited[3], u)
+        q = JLXFoil.LayerState(q.shear + limited[1], q.θ + limited[2], q.δ + limited[3], u)
         size < 1e-12 && break
     end
     return q
 end
 
-still_air(reynolds) = XFoil.Conditions(Settings{Float64}(; reynolds, ncrit = 1e6), 0.0, reynolds)
+still_air(reynolds) = JLXFoil.Conditions(Settings{Float64}(; reynolds, ncrit = 1e6), 0.0, reynolds)
 
 "March XFOIL's laminar equations along `u = x^m`, far enough to forget the start."
 function similar_layer(m; reynolds = 1e6)
     exact, flow = falkner_skan(m), still_air(reynolds)
-    laminar = XFoil.Laminar()
+    laminar = JLXFoil.Laminar()
     u(x) = x^m
     θ(x) = exact.θ * sqrt(x / u(x) / reynolds)
     x = 1e-4
-    q = XFoil.LayerState(0.0, θ(x), exact.H * θ(x), u(x))
+    q = JLXFoil.LayerState(0.0, θ(x), exact.H * θ(x), u(x))
     while x < 1
-        before, q0 = XFoil.station(laminar, flow, q, x, 0.0), q
+        before, q0 = JLXFoil.station(laminar, flow, q, x, 0.0), q
         x = min(1.02x, 1.0)
-        q = state_at(XFoil.Continues(laminar, before), flow, q0, x, u(x))
+        q = state_at(JLXFoil.Continues(laminar, before), flow, q0, x, u(x))
     end
-    s = XFoil.station(laminar, flow, q, 1.0, 0.0)
+    s = JLXFoil.station(laminar, flow, q, 1.0, 0.0)
     return exact, (; θ = s.θ * sqrt(reynolds), H = s.h, cf = s.cf * sqrt(reynolds))
 end
 
@@ -126,15 +126,15 @@ plate_friction(rt) = 1 / (17.08 * log10(rt)^2 + 25.11 * log10(rt) + 6.012)
 
 "March the turbulent equations along a flat plate and note the friction at some values of Re_θ."
 function flat_plate(wanted = (1e3, 3e3, 1e4, 3e4))
-    flow, turbulent = still_air(1e7), XFoil.Turbulent()
+    flow, turbulent = still_air(1e7), JLXFoil.Turbulent()
     x, θ = 0.01, 3e-5
-    first_guess = XFoil.station(turbulent, flow, 0.05, θ, 1.5θ, 1.0, x)
-    q = XFoil.LayerState(first_guess.equilibrium, θ, 1.5θ, 1.0)
-    found, previous = [], XFoil.station(turbulent, flow, q, x, 0.0)
+    first_guess = JLXFoil.station(turbulent, flow, 0.05, θ, 1.5θ, 1.0, x)
+    q = JLXFoil.LayerState(first_guess.equilibrium, θ, 1.5θ, 1.0)
+    found, previous = [], JLXFoil.station(turbulent, flow, q, x, 0.0)
     while length(found) < length(wanted) && x < 100
         x *= 1.02
-        q = state_at(XFoil.Continues(turbulent, previous), flow, q, x, 1.0)
-        s = XFoil.station(turbulent, flow, q, x, 0.0)
+        q = state_at(JLXFoil.Continues(turbulent, previous), flow, q, x, 1.0)
+        s = JLXFoil.station(turbulent, flow, q, x, 0.0)
         next = wanted[length(found)+1]
         if s.rt >= next
             at(p, r) = p + (r - p) * (log(next / previous.rt) / log(s.rt / previous.rt))

@@ -88,8 +88,8 @@ end
     # it jumps from one panel to the next, and a single attempt goes round in circles
     foil, settings, points = random_case(64)
     single = Solver(naca_airfoil(foil), Settings{Float64}(; settings...))
-    given, cl, ok = XFoil.solve_inviscid(single, XFoil.GivenAlpha(deg2rad(last(points)[2])))
-    @test first(last(points)) === :alpha && ok && !XFoil.solve_point!(single, given, cl, ok, 20).converged
+    given, cl, ok = JLXFoil.solve_inviscid(single, JLXFoil.GivenAlpha(deg2rad(last(points)[2])))
+    @test first(last(points)) === :alpha && ok && !JLXFoil.solve_point!(single, given, cl, ok, 20).converged
     @test last(solve_case(64)[2]).converged
     # with friction there is some lift, without there is none, so the Reynolds number can follow it after all
     r = solve_alpha!(Solver(naca_airfoil(2412); npanel = 80, reynolds = 5e4, re_type = 2), -2.16)
@@ -99,19 +99,19 @@ end
     for c in (341, 665)
         sol, results = solve_case(c)
         @test all(r -> !r.converged || r.cd > 2 * 1.328 / sqrt(r.reynolds), results)
-        @test !last(results).converged || XFoil.wake_fades(sol.layer)
+        @test !last(results).converged || JLXFoil.wake_fades(sol.layer)
     end
     sol, _ = solve_case(61)
     i = lastindex(sol.layer.states)
     q = sol.layer.states[i]
-    sol.layer.states[i] = XFoil.LayerState(q.shear, q.θ, 18 * q.θ, q.u)
-    @test !XFoil.wake_fades(sol.layer)
+    sol.layer.states[i] = JLXFoil.LayerState(q.shear, q.θ, 18 * q.θ, q.u)
+    @test !JLXFoil.wake_fades(sol.layer)
     # attempts that do not help leave no trace: the point can be continued as if there had been none
     sol = Solver(naca_airfoil(2412); reynolds = 1e6)
     @test !solve_alpha!(sol, 4; iterations = 1).converged
     single = Solver(naca_airfoil(2412); reynolds = 1e6)
-    given, cl, ok = XFoil.solve_inviscid(single, XFoil.GivenAlpha(deg2rad(4.0)))
-    XFoil.solve_point!(single, given, cl, ok, 1)
+    given, cl, ok = JLXFoil.solve_inviscid(single, JLXFoil.GivenAlpha(deg2rad(4.0)))
+    JLXFoil.solve_point!(single, given, cl, ok, 1)
     @test sol.layer.states == single.layer.states && sol.layer.s == single.layer.s && sol.layer.wake == sol.wake.nodes == single.wake.nodes
     @test isequal(sol.point.result, single.point.result) && sol.point.layer === sol.layer
     @test iterate!(sol).cl ≈ solve_alpha!(Solver(naca_airfoil(2412); reynolds = 1e6), 4).cl

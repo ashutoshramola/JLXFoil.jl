@@ -1,6 +1,6 @@
 # How the code is built
 
-XFoil.jl uses the methods of XFOIL 6.97: the same panels, boundary layer equations, transition model and formulas for forces, so its results can
+JLXFoil.jl uses the methods of XFOIL 6.97: the same panels, boundary layer equations, transition model and formulas for forces, so its results can
 be compared with XFOIL's. The code itself is not a translation. This page explains its ideas and where to find what, also for readers who know
 the Fortran.
 

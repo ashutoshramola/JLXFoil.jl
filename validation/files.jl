@@ -74,7 +74,7 @@ function compare_files(l)
         cd(dir) do
             strings(:polread_, (b(3), file, bad, b(50), count, back, header..., trips, [0.0], [0.0], name, types..., b(2), Int32[1], back_sides, code, [0.0]), (file, name, code))
         end
-        @test bad[1] == 0 && count[1] == n && strip(String(name)) == "NACA 2412" && strip(String(code)) == "XFOIL.jl"
+        @test bad[1] == 0 && count[1] == n && strip(String(name)) == "NACA 2412" && strip(String(code)) == "JLXFoil"
         @test back[1:n, [1, 2, 3, 4, 7]] ≈ cpol[:, [1, 2, 3, 4, 7]] atol = 1e-3
         @test [header[1][1], header[2][1], header[3][1]] ≈ [s.reynolds, s.mach, s.ncrit] && trips ≈ collect(s.xtrip) && only.(types) == [s.re_type, s.mach_type]
     end

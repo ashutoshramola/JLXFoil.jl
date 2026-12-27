@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Stores polars of the original Fortran in validation/data/polars.txt, so that they can be compared without a Fortran compiler.
 # usage: julia --project=. reference/golden.jl      (needs reference/build)
-using XFoil, Logging, Printf
+using JLXFoil, Logging, Printf
 include("../validation/fortran_library.jl")
 include("../validation/cases.jl")
 include("../validation/fortran.jl")

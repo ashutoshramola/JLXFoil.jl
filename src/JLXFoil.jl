@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-XFoil: subsonic airfoil analysis in Julia, with the methods of Mark Drela's XFOIL 6.97.
+JLXFoil: subsonic airfoil analysis in Julia, with the methods of Mark Drela's XFOIL 6.97.
 """
-module XFoil
+module JLXFoil
 
 using ForwardDiff: Dual, Partials, partials, value
 using LinearAlgebra: LU, Bidiagonal, Tridiagonal, diag, dot, issuccess, ldiv!, lu, lu!

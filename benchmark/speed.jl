@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Times whole polars against the original Fortran, both in double precision and with one thread.
 # usage: julia --project=. benchmark/speed.jl [dp | dp_native] [case ...]      (needs reference/build)
-using XFoil, LinearAlgebra, Logging, Printf
+using JLXFoil, LinearAlgebra, Logging, Printf
 include("../validation/fortran_library.jl")
 include("../validation/cases.jl")
 include("../validation/fortran.jl")

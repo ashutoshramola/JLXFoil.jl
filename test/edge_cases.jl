@@ -57,7 +57,7 @@ end
     # the chord counts, not its horizontal extent
     for t in (0.5, pi / 2)
         inclined = Airfoil("inclined", 3(cos(t) * x - sin(t) * y), 3(sin(t) * x + cos(t) * y))
-        @test XFoil.chord(Solver(unit_chord(inclined)).panels) ≈ 1 atol = 1e-3
+        @test JLXFoil.chord(Solver(unit_chord(inclined)).panels) ≈ 1 atol = 1e-3
     end
     # three different points that rounding puts at the same place
     close = Airfoil("", Float32[1, 0.5, 0, 1e-10, 2e-10, 0.5, 1], Float32[0.01, 0.1, 0, 0, 0, -0.1, -0.01])
@@ -71,7 +71,7 @@ end
     # a wake of any length has different nodes
     for T in (Float64, Float32), wake_length in (1e-3, 0.05, 3), npanel in (10, 160, 400)
         sol = Solver(naca_airfoil(12; T); reynolds = 1e6, wake_length, npanel)
-        steps = diff(XFoil.arc_lengths(XFoil.Wake(XFoil.potential_flow!(sol), zero(T), sol.settings.wake_length).nodes))
+        steps = diff(JLXFoil.arc_lengths(JLXFoil.Wake(JLXFoil.potential_flow!(sol), zero(T), sol.settings.wake_length).nodes))
         @test sum(steps) ≈ wake_length rtol = 1e-2
         @test all(>(wake_length / 1000), steps)
     end
@@ -130,7 +130,7 @@ end
     sol.settings.ncrit = 4
     @test_throws ArgumentError solve_alpha!(sol, big"1e400")
     @test sprint(save_polar, sol, [good]) == sprint(save_polar, (s = viscous(); solve_alpha!(s, 4); s), [good])     # nothing has changed
-    @test_throws InterruptException XFoil.whole(() -> (sol.layer = nothing; throw(InterruptException())), sol)
+    @test_throws InterruptException JLXFoil.whole(() -> (sol.layer = nothing; throw(InterruptException())), sol)
     @test_throws ArgumentError pressures(sol)
     @test same(solve_alpha!(sol, 4), solve_alpha!(viscous(; ncrit = 4), 4); atol = 1e-6)
     # a hopeless point does not spoil the next one

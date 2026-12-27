@@ -3,10 +3,10 @@
 #
 # `panels` describes a figure as a value. Makie draws it, and if a new description takes its place, changes only what is different.
 # So the same code makes the pictures and the window of `explore`.
-module XFoilMakieExt
+module JLXFoilMakieExt
 
-using XFoil, Makie, Logging
-using XFoil: Profile, LayerProfiles, short
+using JLXFoil, Makie, Logging
+using JLXFoil: Profile, LayerProfiles, short
 import Makie.SpecApi as S
 
 const BLUE, ORANGE, GREY, RED = "#0072B2", "#D55E00", "#7F7F7F", "#B00020"
@@ -151,7 +151,7 @@ Makie.plot(x::Named{Sweep}, more::Named{Sweep}...; kw...) = new_figure(x, more..
 # Reynolds numbers with two digits, evenly spaced on a logarithmic scale
 const REYNOLDS = unique(round.(exp10.(4.5:0.02:7.5); sigdigits = 2))
 
-function XFoil.explore(airfoil::Airfoil; alpha = 4, reynolds = 1e6, mach = 0, hinge = 0.75, figure = (;), kw...)
+function JLXFoil.explore(airfoil::Airfoil; alpha = 4, reynolds = 1e6, mach = 0, hinge = 0.75, figure = (;), kw...)
     get(kw, :viscous, true) || throw(ArgumentError("explore shows the boundary layer, so the flow must be viscous"))
     deflect_flap(airfoil, 1; x = hinge)     # a wrong hinge is an error now, not when the slider moves
     slider(label, range, value; format...) =

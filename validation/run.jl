@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Judges the results of XFoil.jl against exact solutions, measurements and the original Fortran, and writes docs/VALIDATION.md.
+# Judges the results of JLXFoil.jl against exact solutions, measurements and the original Fortran, and writes docs/VALIDATION.md.
 # The tests in `test` ask whether the code works. This asks whether the numbers are right.
 #
 # usage: julia --project=. validation/run.jl [exact] [measurements] [fortran] [cases=1:60]
 # Without a name it runs everything and writes the report. The comparison with the Fortran uses the library in reference/build if it
 # is there, and the stored polars in any case.
-using XFoil, LinearAlgebra, Logging, Printf, Test
-using XFoil: SVector
+using JLXFoil, LinearAlgebra, Logging, Printf, Test
+using JLXFoil: SVector
 BLAS.set_num_threads(1)     # a few of the random points depend on the rounding, which changes with the number of threads
 include("exact.jl")
 include("measurements.jl")
@@ -122,7 +122,7 @@ function fortran(io; cases = 1:60)
     println(io, "### Random airfoils and conditions\n\nCases $(first(cases)) to $(last(cases)), $(3length(cases)) points: Reynolds numbers from 5e4 to 5e7, Mach numbers up to 0.6, transition, panels, given angle or\ngiven lift. $(counts[:both]) points converge in both programs, $(counts[:julia]) only here, $(counts[:fortran]) only in the Fortran, $(counts[:none]) in neither.\n")
     confirmed = with_logger(() -> count(p -> fortran_finds(l, p, LIMITS), only_here), NullLogger())
     println(io, "In $confirmed of the $(length(only_here)) points that converge only here, the Fortran arrives at the same result if it comes from a neighbouring angle.\n")
-    isempty(different) || println(io, "$(length(different)) of the points that converge in both have different results, and are not part of the table. In $(length(explained)) of them the Fortran arrives\nat the result of XFoil.jl, too, if it comes from a neighbouring angle: the flow has several solutions, or settles very slowly.\n")
+    isempty(different) || println(io, "$(length(different)) of the points that converge in both have different results, and are not part of the table. In $(length(explained)) of them the Fortran arrives\nat the result of JLXFoil.jl, too, if it comes from a neighbouring angle: the flow has several solutions, or settles very slowly.\n")
     isempty(different) || table(io, ("case", "airfoil", "α Fortran", "α", "CL Fortran", "CL", "CD Fortran", "CD"), [(p.case, "NACA $(p.foil)", f(p.fortran.alpha, 3), f(p.julia.alpha, 3), f(p.fortran.cl, 4), f(p.julia.cl, 4), f(p.fortran.cd, 5), f(p.julia.cd, 5)) for p in different])
     of(q, part) = sort([p.difference[q] for p in pairs])[ceil(Int, part * length(pairs))]
     table(io, ("difference", names...), [(name, (sci(of(q, part)) for q in QUANTITIES)...) for (name, part) in (("median", 0.5), ("90 %", 0.9), ("99 %", 0.99), ("largest", 1.0))])

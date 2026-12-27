@@ -3,14 +3,14 @@
 
 # before Makie is loaded, the message says what to do
 @testset "explore without Makie" begin
-    Base.get_extension(XFoil, :XFoilMakieExt) === nothing &&
+    Base.get_extension(JLXFoil, :JLXFoilMakieExt) === nothing &&
         @test_throws "using GLMakie" explore(naca_airfoil(2412))
 end
 
 using Makie
 
 @testset "plots" begin
-    panels(x...) = Base.get_extension(XFoil, :XFoilMakieExt).panels(x...)
+    panels(x...) = Base.get_extension(JLXFoil, :JLXFoilMakieExt).panels(x...)
     axes(x...) = [block for (_, block) in panels(x...).content if block.type === :Axis]
     title(x...) = first(axes(x...)).title
     legends(x...) = count(((_, block),) -> block.type === :Legend, panels(x...).content)
@@ -107,7 +107,7 @@ end
 end
 
 @testset "jobs in the background" begin
-    polar_of = Base.get_extension(XFoil, :XFoilMakieExt).polar_of
+    polar_of = Base.get_extension(JLXFoil, :JLXFoilMakieExt).polar_of
     figure, state = Figure(), Observable((; conditions = 1))
     release, started, broken = Channel{Nothing}(Inf), Threads.Atomic{Int}(0), Threads.Atomic{Bool}(false)
     polar = polar_of(state, figure) do conditions

@@ -1,4 +1,4 @@
-# What XFOIL can do, and what XFoil.jl can do
+# What XFOIL can do, and what JLXFoil.jl can do
 
 The commands of XFOIL 6.97's menus, grouped by purpose. Commands that only move between menus or change how
 something is drawn (undo, zoom, window size, axis limits, hardcopy, names) are left out.
@@ -36,7 +36,7 @@ velocities off the surface, inverse design and editing single points are not inc
 |---|---|
 | `VPLO`: shear stress coefficient | the square root of it is `shear` in `sol.point.layer.states`, by node |
 | `CPV` (pressure vectors) | `pressures(sol)` |
-| `PCOP` (use the points as panels) | `XFoil.Panels(points)` with complex points, not connected to `Solver` |
+| `PCOP` (use the points as panels) | `JLXFoil.Panels(points)` with complex points, not connected to `Solver` |
 | `VPAR`: `LAG`, `GB`, `CTR`, `CFAC`, `REST` (model constants) | numbers in the formulas in `src/closures.jl` and `src/intervals.jl`, no setting |
 
 ## Analysis: missing

@@ -113,5 +113,5 @@ end
     @test !any(x -> occursin("NOT CONVERGED", terminal(x)), (pressures(sol), boundary_layer(sol)))
     @test_logs sprint(save_boundary_layer, sol)
     p = pressures(sol)
-    @test propertynames(p) == (:x, :y, :cp, :cp_inviscid) && XFoil.Tables.istable(p) && XFoil.Tables.columntable(p).cp == p.cp
+    @test propertynames(p) == (:x, :y, :cp, :cp_inviscid) && JLXFoil.Tables.istable(p) && JLXFoil.Tables.columntable(p).cp == p.cp
 end

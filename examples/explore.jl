@@ -3,7 +3,7 @@
 #
 #     julia --project=examples examples/explore.jl [NACA number or coordinate file]
 
-using XFoil, GLMakie
+using JLXFoil, GLMakie
 
 name = isempty(ARGS) ? "2412" : ARGS[1]
 foil = isfile(name) ? read_airfoil(name) : naca_airfoil(parse(Int, name))

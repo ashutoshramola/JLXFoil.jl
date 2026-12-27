@@ -59,7 +59,7 @@ function fortran_point!(l, kind, value, viscous; iterations = 25, extra = 0)
     return fortran_result(l, true, converged && l[:LVCONV] != 0)
 end
 
-"The same with XFoil.jl."
+"The same with JLXFoil.jl."
 function julia_point!(sol, kind, value; iterations = 25, extra = 0)
     r = kind === :alpha ? solve_alpha!(sol, value; iterations) : solve_cl!(sol, value; iterations)
     r.converged && sol.settings.viscous && foreach(_ -> (r = iterate!(sol; iterations)), 1:extra)
@@ -96,7 +96,7 @@ function fortran_polar(l, foil, kw, (kind, values); extra = 0, exact = true)
     return points
 end
 
-"The same with XFoil.jl."
+"The same with JLXFoil.jl."
 function julia_polar(foil, kw, (kind, values); extra = 0)
     sol = Solver(airfoil(foil); kw...)
     extra == 0 && return kind === :alpha ? polar!(sol, values) : cl_polar!(sol, values)
@@ -121,7 +121,7 @@ end
 
 """
 Some flows have several solutions, and where an iteration ends depends on where it began. So if the programs disagree, the Fortran starts
-from neighbouring angles, too. If it arrives at the result of XFoil.jl from one of them, that is also a solution of its equations.
+from neighbouring angles, too. If it arrives at the result of JLXFoil.jl from one of them, that is also a solution of its equations.
 """
 function fortran_finds(l, (; foil, settings, kind, value, julia), limits)
     reached, limit = kind === :cl ? (julia.cl, limits.cl) : (julia.alpha, limits.alpha)
@@ -150,7 +150,7 @@ function compare_random(l, cases; extra = 3)
             if !all(isfinite, (f.cl, f.cd))         # the Fortran does not recover from this
                 fortran_setup!(l, foil, settings)
                 f = merge(f, (; converged = false))
-            elseif !XFoil.laws_hold(settings, (; mach = l[:MINF], reynolds = l[:REINF]), f.cl)
+            elseif !JLXFoil.laws_hold(settings, (; mach = l[:MINF], reynolds = l[:REINF]), f.cl)
                 f = merge(f, (; converged = false))     # the Mach or Reynolds number does not belong to the lift
             end
             j = Logging.with_logger(() -> julia_point!(sol, kind, value; extra), Logging.NullLogger())

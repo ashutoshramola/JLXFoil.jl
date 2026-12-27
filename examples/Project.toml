@@ -1,10 +1,10 @@
 [deps]
 CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
 GLMakie = "e9467ef8-e4e7-5192-8a1a-b1aee30e663a"
-XFoil = "8927d82c-ca6e-4166-ac5d-108458e49781"
+JLXFoil = "8927d82c-ca6e-4166-ac5d-108458e49781"
 
 [sources]
-XFoil = {path = ".."}
+JLXFoil = {path = ".."}
 
 [compat]
 CairoMakie = "0.15"

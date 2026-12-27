@@ -1,12 +1,12 @@
-# XFoil.jl
+# JLXFoil.jl
 
-The methods of XFOIL, Mark Drela's program for analysing subsonic airfoils, written anew in Julia. It computes lift, drag,
+XFOIL in Julia: the methods of Mark Drela's program for analysing subsonic airfoils, written anew. It computes lift, drag,
 pitching moment, transition and pressure distributions for viscous or inviscid flow. No Fortran is needed.
 
 Needs Julia 1.13 or newer. Tested on Windows 11 and Linux (openSUSE Leap 16.0).
 
 ```julia
-using XFoil
+using JLXFoil
 
 foil = naca_airfoil(2412)                      # or read_airfoil("e387.dat")
 sol = Solver(foil; reynolds = 1e6)
@@ -107,7 +107,7 @@ julia --project=examples examples/explore.jl 4415
 ### Good to know
 
 Options go to `Solver` as keywords, for example `mach = 0.3`, `ncrit = 5`, `xtrip = (0.1, 0.1)` or
-`npanel = 200`. `?XFoil.Settings` lists them all. Leave out `reynolds` for inviscid flow.
+`npanel = 200`. `?JLXFoil.Settings` lists them all. Leave out `reynolds` for inviscid flow.
 
 A point that does not converge has `converged == false`, and its numbers are not a solution. The solver has then tried everything it knows: the
 boundary layer of the point before, a start from scratch, smaller steps, and the solutions at neighbouring angles (or lifts, if the lift is given). Sometimes `iterate!` still helps.
@@ -172,6 +172,29 @@ The interactive menus, inverse design, flap hinge moments, moving single points 
 [docs/DESIGN.md](docs/DESIGN.md) explains the ideas behind the code, where to find what, and how XFOIL's routines correspond to it.
 `] test` checks that the code works. `julia --project=. validation/run.jl` checks that the numbers are right.
 
+## In honour of XFOIL
+
+Mark Drela wrote XFOIL 1.0 in 1986, to combine the speed and accuracy of panel methods with a boundary layer that is solved together with the
+outer flow, in a program that is easy to use. Harold Youngren gave it its plotting package and many improvements. The manual announced "THE last
+update" in 2001, and people all over the world still design airfoils with it.
+
+The method is theirs: the panels, the equations of the boundary layer and the wake, their solution together with the outer flow, and the prediction
+of transition. This package writes it anew, for everyone who knows Julia but not Fortran, to read, to check and to build on. The name says so: Julia
+and XFOIL. The authors opened the door themselves, in the manual of version 6.9:
+
+> Feel free to muck with the code as you like, provided everything is done under the GPL agreement.
+
+They have nothing to do with this project, and it is not a release of XFOIL. Please report mistakes here and do not trouble them. If you publish
+results, please cite their work:
+
+- M. Drela, *XFOIL: An Analysis and Design System for Low Reynolds Number Airfoils*, in T. J. Mueller (ed.), Low Reynolds Number Aerodynamics,
+  Lecture Notes in Engineering 54, Springer, 1989.
+- M. Drela and M. B. Giles, *Viscous-Inviscid Analysis of Transonic and Low Reynolds Number Airfoils*, AIAA Journal 25(10), 1347–1355, 1987.
+- M. Drela, *Integral Boundary Layer Formulation for Blunt Trailing Edges*, AIAA-89-2166, 1989.
+
+The original source is at [web.mit.edu/drela/Public/web/xfoil](https://web.mit.edu/drela/Public/web/xfoil/). To call the Fortran from Julia, there is
+[Xfoil.jl](https://github.com/byuflowlab/Xfoil.jl).
+
 ## Licence
 
-GPL-2.0-or-later, like XFOIL. XFOIL is by Mark Drela and Harold Youngren.
+GPL-2.0-or-later, like XFOIL.

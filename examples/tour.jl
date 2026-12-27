@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# A tour of XFoil.jl: solve points and sweeps, change an airfoil, and plot all of it.
+# A tour of JLXFoil.jl: solve points and sweeps, change an airfoil, and plot all of it.
 #
 #     julia --project=examples -e "using Pkg; Pkg.instantiate()"      once
 #     julia --project=examples examples/tour.jl [folder]              writes the pictures to `folder`, or to `plots`
 
-using XFoil, CairoMakie
+using JLXFoil, CairoMakie
 
 folder = isempty(ARGS) ? "plots" : ARGS[1]
 mkpath(folder)

@@ -7,11 +7,11 @@ function compare_design(l)
     respline() = (n = b(Int(l[:NB])); FortranRef.call(l, :SCALC, l[:XB], l[:YB], l[:SB], n); FortranRef.call(l, :SEGSPL, l[:XB], l[:XBP], l[:SB], n); FortranRef.call(l, :SEGSPL, l[:YB], l[:YBP], l[:SB], n);
                   FortranRef.call(l, :LEFIND, l.vars[:SBLE], l[:XB], l[:XBP], l[:YB], l[:YBP], l[:SB], n))
     b(x) = FortranRef.box(l, x)
-    turn(a, t) = XFoil.Airfoil(a.name, cosd(t) .* a.x .+ sind(t) .* a.y, cosd(t) .* a.y .- sind(t) .* a.x)
-    foils = [XFoil.naca_airfoil(2412), XFoil.naca_airfoil(12), XFoil.naca_airfoil(23015), XFoil.naca_airfoil(6409), turn(XFoil.naca_airfoil(4412), 5), XFoil.set_te_gap(XFoil.naca_airfoil(4415), 0)]
-    append!(foils, [XFoil.read_airfoil(joinpath(dir, f)) for f in ("e387.dat", "dae11.dat", "la203.dat") if isfile(joinpath(dir, f))])
+    turn(a, t) = JLXFoil.Airfoil(a.name, cosd(t) .* a.x .+ sind(t) .* a.y, cosd(t) .* a.y .- sind(t) .* a.x)
+    foils = [JLXFoil.naca_airfoil(2412), JLXFoil.naca_airfoil(12), JLXFoil.naca_airfoil(23015), JLXFoil.naca_airfoil(6409), turn(JLXFoil.naca_airfoil(4412), 5), JLXFoil.set_te_gap(JLXFoil.naca_airfoil(4415), 0)]
+    append!(foils, [JLXFoil.read_airfoil(joinpath(dir, f)) for f in ("e387.dat", "dae11.dat", "la203.dat") if isfile(joinpath(dir, f))])
     worst = Dict{Symbol,Tuple{Int,Float64}}()
-    upright(a) = XFoil.Airfoil(a, XFoil.upright(XFoil.Contour(a)).curve.values)     # the Fortran measures in x and y
+    upright(a) = JLXFoil.Airfoil(a, JLXFoil.upright(JLXFoil.Contour(a)).curve.values)     # the Fortran measures in x and y
     # Both programs stop a search when a step is below 1e-5. After that step of Newton's method the error is of the order 1e-10.
     function compare(name, foil, input, ours; tol = 1e-8, part = :)
         set(foil)
@@ -29,20 +29,20 @@ function compare_design(l)
             foil = upright(given)
             for g in (0.0, 0.004, 0.02), blend in (0.0, 0.2, 0.7, 1.0)
                 # The Fortran misses the gap by up to 1 % if the trailing edge was closed or is slanted.
-                compare(:TGAP, foil, (g, blend), XFoil.set_te_gap(foil, g; blend); tol = max(0.01g, 1e-8))
+                compare(:TGAP, foil, (g, blend), JLXFoil.set_te_gap(foil, g; blend); tol = max(0.01g, 1e-8))
             end
             for f in (0.5, 0.9, 1.4, 2.0), blend in (0.05, 0.3, 1.0)
-                compare(:LERAD, foil, (f, blend), XFoil.scale_nose_radius(foil, f; blend))
+                compare(:LERAD, foil, (f, blend), JLXFoil.scale_nose_radius(foil, f; blend))
             end
             for t in (0.5, 1.0, 1.7), c in (0.0, 0.6, 1.0, 1.5)
-                compare(:TCSCAL, foil, (t, c), XFoil.scale_thickness_camber(foil; thickness = t, camber = c))
+                compare(:TCSCAL, foil, (t, c), JLXFoil.scale_thickness_camber(foil; thickness = t, camber = c))
             end
-            shape = XFoil.thickness_camber(foil)
-            compare(:TCSET, foil, (0.11, 999.0), XFoil.set_thickness_camber(foil; thickness = 0.11))
-            shape.camber > 0.005 && compare(:TCSET, foil, (0.09, 0.025), XFoil.set_thickness_camber(foil; thickness = 0.09, camber = 0.025))
+            shape = JLXFoil.thickness_camber(foil)
+            compare(:TCSET, foil, (0.11, 999.0), JLXFoil.set_thickness_camber(foil; thickness = 0.11))
+            shape.camber > 0.005 && compare(:TCSET, foil, (0.09, 0.025), JLXFoil.set_thickness_camber(foil; thickness = 0.09, camber = 0.025))
             for (t, c) in ((0.35, 0.0), (0.0, 0.45), (0.25, 0.5), (0.4, 0.35))
                 c > 0 && shape.camber < 1e-6 && continue    # refused here: there is nothing to move
-                compare(:HIPNT, foil, (t, c), XFoil.move_thickness_camber(foil; x_thickness = t > 0 ? t : nothing, x_camber = c > 0 ? c : nothing);
+                compare(:HIPNT, foil, (t, c), JLXFoil.move_thickness_camber(foil; x_thickness = t > 0 ? t : nothing, x_camber = c > 0 ? c : nothing);
                         tol = 4e-5, part = foil.x .> 0.05)    # the Fortran interpolates twice, and its nose has waves
             end
             # the measured values themselves
@@ -59,14 +59,14 @@ function compare_design(l)
             # flap: hinge inside, above and below
             foil = given
             for x in (0.5, 0.72, 0.9), angle in (-25.0, -10.0, -1.0, 0.3, 5.0, 12.0, 30.0)
-                curve = XFoil.Contour(foil).curve
-                top, bottom = imag.(curve.(XFoil.surfaces_at(curve, x)))
+                curve = JLXFoil.Contour(foil).curve
+                top, bottom = imag.(curve.(JLXFoil.surfaces_at(curve, x)))
                 for h in (0.5, 0.1, 0.95, 1.6, -0.7)
                     # here the Fortran swaps the ends of the piece that folds away
                     (foil.name, x, angle, h) in (("NACA 4415", 0.9, 5.0, 0.1), ("DAE 11", 0.9, -25.0, 0.95)) && continue
                     y = top * h + bottom * (1 - h)
-                    compare(:FLAP, foil, (x, y, angle), XFoil.deflect_flap(foil, angle; x, y))
-                    h == 0.5 && @test XFoil.deflect_flap(foil, angle; x).y ≈ XFoil.deflect_flap(foil, angle; x, y).y atol = 1e-12
+                    compare(:FLAP, foil, (x, y, angle), JLXFoil.deflect_flap(foil, angle; x, y))
+                    h == 0.5 && @test JLXFoil.deflect_flap(foil, angle; x).y ≈ JLXFoil.deflect_flap(foil, angle; x, y).y atol = 1e-12
                 end
             end
         end

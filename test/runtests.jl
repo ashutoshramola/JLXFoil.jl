@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Does the code work? Whether its numbers are right is the question of the separate suite in `validation`.
-using Test, XFoil
+using Test, JLXFoil
 
-@testset "XFoil" begin
+@testset "JLXFoil" begin
     @testset "numerics" begin
         include("numerics.jl")
     end

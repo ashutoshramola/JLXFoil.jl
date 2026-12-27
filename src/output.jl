@@ -135,7 +135,7 @@ function save_polar(io::IO, sol::Solver, points)
     law = ("fixed", "~ 1/sqrt(CL)", "~ 1/CL")
     mach_type = s.mach_type == 2 ? 2 : 1        # 3 is fixed, too, although XFOIL writes the law of the Reynolds number
     blank = "  "
-    println(io, blank, "\n", " "^7, "XFOIL.jl", " "^9, "Version ", something(pkgversion(@__MODULE__), "unknown"))
+    println(io, blank, "\n", " "^7, "JLXFoil", " "^10, "Version ", something(pkgversion(@__MODULE__), "unknown"))
     println(io, blank, "\n Calculated polar for: ", join(split(sol.airfoil.name), " "), "\n", blank)
     println(io, " ", s.re_type, " ", mach_type, rpad(" Reynolds number " * law[s.re_type], 29), rpad("   Mach number " * law[mach_type], 29))
     println(io, blank, "\n xtrf = ", fixed(s.xtrip[1], 7, 3), " (top)    ", fixed(s.xtrip[2], 9, 3), " (bottom)  ")
