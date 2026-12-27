@@ -148,26 +148,33 @@ Makie.plot(x::Named{Sweep}, more::Named{Sweep}...; kw...) = new_figure(x, more..
 
 # ---- The window ----
 
+# Reynolds numbers with two digits, evenly spaced on a logarithmic scale
+const REYNOLDS = unique(round.(exp10.(4.5:0.02:7.5); sigdigits = 2))
+
 function XFoil.explore(airfoil::Airfoil; alpha = 4, reynolds = 1e6, mach = 0, hinge = 0.75, figure = (;), kw...)
+    get(kw, :viscous, true) || throw(ArgumentError("explore shows the boundary layer, so the flow must be viscous"))
+    deflect_flap(airfoil, 1; x = hinge)     # a wrong hinge is an error now, not when the slider moves
+    slider(label, range, value; format...) =
+        first(range) <= value <= last(range) ? (; label, range, startvalue = value, format...) :
+        throw(ArgumentError("the $label must be between $(first(range)) and $(last(range)), got $value"))
     fig = Figure(; size = (1500, 820), figure...)
     controls = SliderGrid(fig[2, 1:3],
-        (label = "angle of attack", range = -10:0.25:20, startvalue = alpha, format = "{:.2f}°"),
-        (label = "Reynolds number", range = 4.5:0.05:7.5, startvalue = log10(reynolds), format = x -> short(round(exp10(x); sigdigits = 2))),
-        (label = "Mach number", range = 0:0.01:0.7, startvalue = mach),
-        (label = "flap", range = -20:1:30, startvalue = 0, format = "{:.0f}°"); tellheight = true)
-    α, log_re, m, flap = (s.value for s in controls.sliders)
+        slider("angle of attack", -10:0.1:20, alpha; format = "{:.1f}°"),
+        slider("Reynolds number", REYNOLDS, reynolds; format = short),
+        slider("Mach number", 0:0.01:0.7, mach),
+        slider("flap", -20:1:30, 0; format = "{:.0f}°"); tellheight = true)
+    α, re, m, flap = (s.value for s in controls.sliders)
 
     # a flap makes a new airfoil, everything else continues with the same solver
+    new_solver((foil, reynolds, mach)) = Solver(foil; kw..., reynolds, mach)
     bent = map(δ -> iszero(δ) ? airfoil : deflect_flap(airfoil, δ; x = hinge), flap)
-    solver = map(foil -> Solver(foil; reynolds, mach, kw...), bent)
-    state = map(solver, α, log_re, m) do sol, α, log_re, mach
-        set_mach!(set_reynolds!(sol, exp10(log_re)), mach)
+    solver = map(foil -> new_solver((foil, re[], m[])), bent)
+    state = map(solver, α, re, m) do sol, α, reynolds, mach
+        set_mach!(set_reynolds!(sol, reynolds), mach)
         result = solve_alpha!(sol, α)
-        (; result, conditions = (sol.airfoil, log_re, mach), flow = panels(sol), layer = panels(boundary_layer(sol)))
+        (; result, conditions = (sol.airfoil, reynolds, mach), flow = panels(sol), layer = panels(boundary_layer(sol)))
     end
-    polar = polar_of(state, fig) do (foil, log_re, mach)
-        () -> Solver(foil; kw..., reynolds = exp10(log_re), mach)
-    end
+    polar = polar_of(new_solver, state, fig)
     plot(fig[1, 1], map(s -> s.flow, state))
     plot(fig[1, 2], map(s -> s.layer, state))
     plot(fig[1, 3], map((s, p) -> panels(p.points, s.result; is_current = p.conditions == s.conditions), state, polar))
@@ -176,36 +183,57 @@ function XFoil.explore(airfoil::Airfoil; alpha = 4, reynolds = 1e6, mach = 0, hi
 end
 
 """
-The polar for the conditions of `state`, as an observable. This takes up to a second or two, so it is computed in the background, and only once
-the mouse button is up. `new_solver(conditions)` returns a function that makes a solver.
+The polar for the conditions of `state`, as an observable. This takes up to a second or two, so it is computed in the background, and only
+once the mouse button is up. `new_solver(conditions)` makes a solver.
 """
 function polar_of(new_solver, state, fig)
-    job = Threads.Atomic{Int}(0)        # number of the newest one; the others stop
-    wanted = state[].conditions
-    compute(number) = whole_polar(new_solver(wanted), () -> job[] == number)
-    polar = Observable((; conditions = wanted, points = compute(0)))
+    (; conditions) = state[]
+    polar = Observable((; conditions, points = whole_polar(new_solver(conditions))))
+    requested = conditions              # what the newest job computes
+    job = Threads.Atomic{Int}(0)        # its number; the others stop
     onany(state, events(fig).mousebutton) do (; conditions), _
-        (conditions == wanted || ispressed(fig, Mouse.left)) && return
-        wanted = conditions
+        (conditions == requested || ispressed(fig, Mouse.left)) && return
+        requested = conditions
         number = Threads.atomic_add!(job, 1) + 1
-        background = Threads.@spawn compute(number)
-        errormonitor(@async begin       # the figure may only be changed by the thread that draws it
+        is_wanted() = job[] == number
+        background = Threads.@spawn whole_polar(new_solver(conditions), is_wanted)
+        @async try      # the figure may only be changed by the thread that draws it
             points = fetch(background)
-            number == job[] && (polar[] = (; conditions, points))
-        end)
+            is_wanted() && (polar[] = (; conditions, points))
+        catch e
+            is_wanted() && (requested = polar[].conditions)     # the next event tries again
+            @error "The polar could not be computed." exception = (e, catch_backtrace())
+        end
+    end
+    on(events(fig).window_open) do is_open
+        is_open && return
+        Threads.atomic_add!(job, 1)     # nobody is looking any more
+        requested = polar[].conditions
     end
     return polar
 end
 
-"Solve from 0 up to 20 and down to -10 degrees, or as far as there are solutions. Stops when `is_wanted()` is false."
-function whole_polar(new_solver, is_wanted)
-    up, down = map((0:0.5:20, -0.5:-0.5:-10)) do angles
-        Threads.@spawn with_logger(NullLogger()) do
-            # `yield` lets the window react if Julia has only one thread
-            polar!(new_solver(), Iterators.takewhile(_ -> (yield(); is_wanted()), angles); max_failures = 2)
-        end
+"Solve from 0 up to 20 and down to -10 degrees, as far as there are solutions. Stops when `is_wanted()` is false."
+function whole_polar(sol::Solver, is_wanted = () -> true)
+    return with_logger(NullLogger()) do
+        up = sweep(sol, 0:0.5:20, is_wanted)
+        # without lift there may be none at 0
+        i = something(findfirst(p -> p.converged, up), 1)
+        down = sweep(restart!(sol), (isempty(up) ? 0 : up[i].alpha) .+ (-0.5:-0.5:-10), is_wanted)
+        [reverse(down); up[i:end]]
     end
-    return [reverse(fetch(down)); fetch(up)]
+end
+
+function sweep(sol::Solver{T}, angles, is_wanted) where {T}
+    points = Result{T}[]
+    for α in angles
+        yield()         # lets the window react if Julia has only one thread
+        is_wanted() && α >= -10 || break
+        push!(points, solve_alpha!(sol, α))
+        # two failures after a success: there is nothing more to come
+        length(points) > 2 && any(p -> p.converged, points) && !any(p -> p.converged, last(points, 2)) && break
+    end
+    return points
 end
 
 # Make some figures while the package is being precompiled, so that the first ones in a new session come quickly.

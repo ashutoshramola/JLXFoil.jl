@@ -64,7 +64,8 @@ end
     @test occursin("CL 0.7146", title())
     set_close_to!(mach, 0.3)
     @test occursin("Mach 0.3", title())
-    set_close_to!(reynolds, log10(3e6))
+    set_close_to!(reynolds, 3e6)
+    @test occursin("Re 3e+06", title())
     before = title()
     set_close_to!(flap, 10)
     @test occursin("α 4.0°", title()) && title() != before
@@ -80,18 +81,63 @@ end
     mouse(action) = (events(figure).mousebutton[] = Makie.MouseButtonEvent(Mouse.left, action))
 
     @test is_current() && on_line()
-    points = line()[1][]
+    points = copy(line()[1][])
     set_close_to!(α, 6)                 # moves the dot along the same polar
     @test is_current() && on_line() && line()[1][] == points
     mouse(Mouse.press)
-    foreach(x -> set_close_to!(reynolds, x), (5.8, 5.6, 5.5))
+    foreach(x -> set_close_to!(reynolds, x), (6e5, 4e5, 3e5))
     sleep(1)
     @test !is_current() && line()[1][] == points     # the slider is still held
     mouse(Mouse.release)
     @test timedwait(is_current, 60) === :ok
     @test on_line() && line()[1][] != points
     points = line()[1][]
-    foreach(x -> set_close_to!(reynolds, x), (6, 6.5, 7))        # only the last one counts
+    foreach(x -> set_close_to!(reynolds, x), (1e6, 3e6, 1e7))        # only the last one counts
     @test timedwait(is_current, 60) === :ok
     @test on_line() && line()[1][] != points
+
+    # with little lift there is no Mach number that fits, but the polar begins where there is one
+    figure = explore(naca_airfoil(12); npanel = 80, alpha = 6, mach = 0.3, mach_type = 2)
+    @test is_current() && on_line() && count(p -> isfinite(p[2]), line()[1][]) > 5
+
+    # mistakes show at once, not when a slider moves
+    for kw in ((; viscous = false), (; reynolds = 0), (; reynolds = 1e9), (; alpha = 50), (; hinge = 2))
+        @test_throws ArgumentError explore(naca_airfoil(2412); kw...)
+    end
+end
+
+@testset "jobs in the background" begin
+    polar_of = Base.get_extension(XFoil, :XFoilMakieExt).polar_of
+    figure, state = Figure(), Observable((; conditions = 1))
+    release, started, broken = Channel{Nothing}(Inf), Threads.Atomic{Int}(0), Threads.Atomic{Bool}(false)
+    polar = polar_of(state, figure) do conditions
+        if conditions > 1
+            Threads.atomic_add!(started, 1)
+            take!(release)
+            broken[] && error("a test: this job fails")
+        end
+        Solver(naca_airfoil(2412); npanel = 40)
+    end
+    start(conditions) = (n = started[]; state[] = (; conditions); timedwait(() -> started[] > n, 30))
+    finish(jobs = 1) = (foreach(_ -> put!(release, nothing), 1:jobs); sleep(1))
+    shown() = polar[].conditions
+
+    @test start(2) === :ok && shown() == 1
+    @test start(3) === :ok
+    finish(2)
+    @test shown() == 3
+    # after an error the next event tries again
+    broken[] = true
+    @test_logs (:error, r"could not be computed") match_mode = :any (start(4); finish())
+    @test shown() == 3
+    broken[] = false
+    @test start(4) === :ok
+    finish()
+    @test shown() == 4
+    # nothing arrives in a window that is closed
+    events(figure).window_open[] = true
+    @test start(5) === :ok
+    events(figure).window_open[] = false
+    finish()
+    @test shown() == 4
 end

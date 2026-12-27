@@ -5,8 +5,9 @@
 # usage: julia --project=. validation/run.jl [exact] [measurements] [fortran] [cases=1:60]
 # Without a name it runs everything and writes the report. The comparison with the Fortran uses the library in reference/build if it
 # is there, and the stored polars in any case.
-using XFoil, Logging, Printf, Test
+using XFoil, LinearAlgebra, Logging, Printf, Test
 using XFoil: SVector
+BLAS.set_num_threads(1)     # a few of the random points depend on the rounding, which changes with the number of threads
 include("exact.jl")
 include("measurements.jl")
 include("fortran_library.jl")
@@ -101,7 +102,7 @@ function fortran(io; cases = 1:60)
     for (name, foil, kw, sweep) in POLAR_CASES
         theirs = stored[name]
         ours = with_logger(() -> julia_polar(foil, kw, sweep; extra = 3), NullLogger())[1:length(theirs)]
-        both = filter(!isnothing, difference.(theirs, ours))
+        both = filter(!isnothing, difference.(theirs, ours; viscous = Settings{Float64}(; kw...).viscous))
         worst = NamedTuple{QUANTITIES}(map(q -> maximum(d -> d[q], both), QUANTITIES))
         push!(lines, (name, "$(count(p -> p.converged, theirs)) of $(length(theirs))", count(p -> p.converged, ours), map(sci, values(worst))...))
         @testset "$name" begin

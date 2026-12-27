@@ -104,7 +104,7 @@ end
 Forget the boundary layer, so that the next point starts from scratch and does not depend on the one before.
 """
 function restart!(sol::Solver)
-    sol.layer = nothing
+    sol.layer = sol.wake = nothing
     return sol
 end
 
@@ -214,7 +214,7 @@ function solve_point!(sol::Solver{T}, given, cl, ok, iterations; portion = 1) wh
     end
     result = Result{T}(rad2deg(given.α), cl, cd, cd_pressure, cm, transition..., flow.mach, viscous ? flow.reynolds : zero(T), ok, used)
     sol.point = Point(given, result, flow, speeds, inviscid, viscous ? sol.layer : nothing)
-    finite || restart!(sol)     # nothing useful is left to start from
+    finite || (sol.layer = nothing)     # nothing useful is left to start from
     return result
 end
 
@@ -240,7 +240,7 @@ function laws_hold(s::Settings, flow, cl)
     cl > 0 || return false
     mach = s.mach_type == 2 ? s.mach / sqrt(cl) : s.mach
     reynolds = s.re_type == 1 ? s.reynolds : s.re_type == 2 ? s.reynolds / sqrt(cl) : s.reynolds / cl
-    return abs(mach - flow.mach) <= 1e-4 && (!s.viscous || abs(reynolds - flow.reynolds) <= 1e-3 * reynolds)
+    return isapprox(mach, flow.mach; rtol = 3e-4, atol = 1e-6) && (!s.viscous || isapprox(reynolds, flow.reynolds; rtol = 1e-3))
 end
 needs_lift(s::Settings) = s.mach_type == 2 && s.mach > 0 || s.viscous && s.re_type != 1
 
@@ -264,7 +264,7 @@ function finish!(sol::Solver, result)
 end
 
 need_iterations(n) = n >= 1 || throw(ArgumentError("iterations must be at least 1, got $n"))
-need_finite(x, name) = isfinite(x) || throw(ArgumentError("$name must be a finite number, got $x"))
+need_finite(x, name) = isfinite(x) ? x : throw(ArgumentError("$name must be a finite number, got $x"))
 
 """
 Solve a point, starting from the boundary layer of the point before if that has converged. If this fails, start again without it: a boundary
@@ -272,16 +272,35 @@ layer from a different flow can be a worse start than none. If that does not hel
 """
 function solve!(sol::Solver, given, iterations)
     apply_settings!(sol)
-    sol.point !== nothing && !sol.point.result.converged && restart!(sol)
+    return finish!(sol, whole(() -> attempt!(sol, given, iterations), sol))
+end
+
+function attempt!(sol::Solver, given, iterations)
+    sol.point !== nothing && !sol.point.result.converged && (sol.layer = nothing)
     given, cl, ok = solve_inviscid(sol, given)
     had_layer = sol.layer !== nothing
     result = solve_point!(sol, given, cl, ok, iterations)
-    # without lift there is no Mach or Reynolds number that follows it
-    if sol.settings.viscous && ok && !result.converged && (cl > 0 || !needs_lift(sol.settings))
-        had_layer && (result = solve_point!(restart!(sol), given, cl, ok, iterations))
-        result.converged || (result = persist!(sol, given, iterations))
+    sol.settings.viscous && ok && !result.converged && may_have_lift(given, sol.settings) || return result
+    if had_layer
+        sol.layer = nothing
+        result = solve_point!(sol, given, cl, ok, iterations)
+        result.converged && return result
     end
-    return finish!(sol, result)
+    return persist!(sol, given, iterations)
+end
+
+"Whether there can be a Mach and a Reynolds number that follow the lift. At a given angle only the solution tells."
+may_have_lift(given::GivenLift, settings) = given.cl > 0 || !needs_lift(settings)
+may_have_lift(::GivenAlpha, settings) = true
+
+"Call `solve`. If it is interrupted, or ends in an error, forget the unfinished point: its parts do not belong together."
+function whole(solve, sol::Solver)
+    try
+        return solve()
+    catch
+        sol.point = sol.layer = nothing
+        rethrow()
+    end
 end
 
 # Where to look for a start if a point does not converge: this far away in degrees, or in tenths of the lift coefficient.
@@ -289,7 +308,7 @@ const NEIGHBOURS = (-1, 1, -0.25, 0.25)
 
 """
 Try harder to solve a point that did not converge. Often the iteration jumps back and forth between two states, for example because the
-transition moves from one panel to the next and back. Smaller steps can end this. Otherwise the solution of a neighbouring point
+transition moves from one panel to the next and back. Smaller steps can end this. Otherwise the solution at a neighbouring angle or lift
 is a better start than none. If nothing helps, the point is left as it was, so that [`iterate!`](@ref) can continue it.
 """
 function persist!(sol::Solver{T}, given, iterations) where {T}
@@ -301,7 +320,8 @@ function persist!(sol::Solver{T}, given, iterations) where {T}
     end
     for distance in NEIGHBOURS
         near, cl, ok = solve_inviscid(sol, moved(given, T(distance)))
-        ok && solve_point!(restart!(sol), near, cl, ok, iterations).converged || continue
+        sol.layer = nothing
+        ok && solve_point!(sol, near, cl, ok, iterations).converged || continue
         result = solve_point!(sol, given, sol.point.result.cl, true, iterations)
         result.converged && return result
     end
@@ -320,9 +340,9 @@ iterations, there are more attempts: from scratch, with smaller steps, and from 
 that has not converged, use [`iterate!`](@ref).
 """
 function solve_alpha!(sol::Solver{T}, alpha::Real; iterations::Integer = sol.settings.max_iterations) where {T}
-    need_finite(alpha, "alpha")
+    alpha = need_finite(T(alpha), "alpha")
     need_iterations(iterations)
-    return solve!(sol, GivenAlpha(deg2rad(T(alpha))), iterations)
+    return solve!(sol, GivenAlpha(deg2rad(alpha)), iterations)
 end
 
 """
@@ -331,9 +351,9 @@ end
 Find the angle of attack that gives lift coefficient `cl`.
 """
 function solve_cl!(sol::Solver{T}, cl::Real; iterations::Integer = sol.settings.max_iterations) where {T}
-    need_finite(cl, "cl")
+    cl = need_finite(T(cl), "cl")
     need_iterations(iterations)
-    return solve!(sol, GivenLift(T(cl), zero(T)), iterations)
+    return solve!(sol, GivenLift(cl, zero(T)), iterations)
 end
 
 """
@@ -349,7 +369,7 @@ function iterate!(sol::Solver; iterations::Integer = sol.settings.max_iterations
     new_panels_needed(sol) && throw(ArgumentError("the paneling was changed, so the last point cannot be continued: solve it again"))
     apply_settings!(sol)
     (; given, result) = point
-    isfinite(result.cl) && return finish!(sol, solve_point!(sol, given, result.cl, true, iterations))
+    isfinite(result.cl) && return finish!(sol, whole(() -> solve_point!(sol, given, result.cl, true, iterations), sol))
     return solve!(sol, given isa GivenLift ? GivenLift(given.cl, zero(given.cl)) : given, iterations)
 end
 

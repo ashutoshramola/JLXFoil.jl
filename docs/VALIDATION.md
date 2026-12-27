@@ -116,12 +116,12 @@ Largest differences over all points that converge in both programs.
 | naca0012_m05 | 6 of 7 | 7 | 9e-16 | 6e-08 | 9e-10 | 3e-10 | 1e-08 | 1e-07 | 2e-07 |
 | naca4415_re3e6 | 11 of 12 | 12 | 2e-15 | 6e-08 | 3e-09 | 2e-09 | 1e-08 | 3e-07 | 3e-07 |
 | naca2412_tripped | 7 of 7 | 7 | 9e-16 | 4e-10 | 5e-12 | 4e-13 | 4e-12 | 7e-11 | 3e-17 |
-| naca23012_cl | 1 of 5 | 5 | 7e-08 | 4e-18 | 3e-12 | 7e-12 | 2e-09 | 4e-09 | 2e-09 |
+| naca23012_cl | 1 of 5 | 5 | 7e-08 | 3e-17 | 3e-12 | 7e-12 | 2e-09 | 4e-09 | 2e-09 |
 | naca2412_fixed_lift | 4 of 4 | 4 | 9e-16 | 9e-08 | 2e-09 | 9e-10 | 3e-08 | 2e-07 | 1e-06 |
 | e387_re2e5 | 11 of 13 | 13 | 9e-16 | 2e-09 | 2e-10 | 1e-10 | 5e-10 | 8e-09 | 2e-10 |
-| naca2412_cl_type2 | 6 of 6 | 6 | 4e-07 | 2e-16 | 2e-09 | 2e-10 | 1e-08 | 3e-07 | 7e-07 |
+| naca2412_cl_type2 | 6 of 6 | 6 | 4e-07 | 1e-16 | 2e-09 | 2e-10 | 1e-08 | 3e-07 | 7e-07 |
 | trip_at_nose | 6 of 7 | 7 | 9e-16 | 5e-08 | 1e-10 | 1e-10 | 1e-08 | 2e-20 | 1e-08 |
-| naca3506_high_re | 4 of 4 | 4 | 1e-08 | 2e-16 | 4e-11 | 2e-11 | 3e-10 | 8e-09 | 6e-09 |
+| naca3506_high_re | 4 of 4 | 4 | 1e-08 | 1e-16 | 4e-11 | 2e-11 | 3e-10 | 8e-09 | 6e-09 |
 | naca3405_low_re | 7 of 7 | 7 | 9e-16 | 1e-08 | 8e-10 | 2e-09 | 7e-09 | 2e-07 | 4e-11 |
 | naca2412_inviscid | 5 of 5 | 5 | 2e-15 | 2e-10 | 0 | 4e-12 | 5e-12 | 0 | 0 |
 

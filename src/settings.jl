@@ -41,7 +41,7 @@ Base.copy(s::Settings{T}) where {T} = Settings{T}((getfield(s, f) for f in field
 const PANELING = (:npanel, :bunching, :te_density, :refine_density, :refine_top, :refine_bottom)
 
 "Throws an `ArgumentError` for settings that have no meaning."
-function check_settings(s::Settings)
+function check_settings(s::Settings{T}) where {T}
     need(ok, name, what) = ok || throw(ArgumentError("$name must be $what, got $(getfield(s, name))"))
     need(isfinite(s.reynolds) && s.reynolds >= 0, :reynolds, "0 (inviscid) or more")
     s.viscous && need(s.reynolds > 0, :reynolds, "more than 0 for a viscous flow")
@@ -51,7 +51,7 @@ function check_settings(s::Settings)
     need(isfinite(s.ncrit) && s.ncrit >= 0, :ncrit, "0 or more")
     need(all(x -> x >= 0, s.xtrip), :xtrip, "x/c values of 0 or more (1 means no trip)")
     need(s.amplification_model in 0:1, :amplification_model, "0 or 1")
-    need(isfinite(s.wake_length) && s.wake_length > 0, :wake_length, "more than 0")
+    need(isfinite(s.wake_length) && s.wake_length >= T(1e-3), :wake_length, "at least 0.001")       # shorter steps get lost in Float32
     need(isfinite(s.bunching) && s.bunching >= 0, :bunching, "0 or more")
     need(isfinite(s.te_density) && s.te_density >= 0, :te_density, "0 or more")
     need(isfinite(s.refine_density) && s.refine_density > 0, :refine_density, "more than 0")

@@ -6,7 +6,7 @@ same(a, b; atol = 1e-9) = a.converged && b.converged && isapprox(a.cl, b.cl; ato
 
 @testset "settings without meaning are refused" begin
     for kw in ((; mach = 1.2), (; mach = 1), (; mach = -0.1), (; mach = NaN), (; reynolds = -5), (; reynolds = NaN), (; reynolds = Inf), (; ncrit = -3), (; xtrip = (-1, 1)),
-               (; re_type = 7), (; mach_type = 0), (; amplification_model = 5), (; wake_length = 0), (; npanel = 1), (; npanel = 9), (; max_iterations = 0), (; viscous = true, reynolds = 0))
+               (; re_type = 7), (; mach_type = 0), (; amplification_model = 5), (; wake_length = 0), (; wake_length = 1e-6), (; npanel = 1), (; npanel = 9), (; max_iterations = 0), (; viscous = true, reynolds = 0))
         @test_throws ArgumentError Solver(FOIL; merge((; reynolds = 1e6), kw)...)
     end
     @test_throws MethodError Solver(FOIL; reynold = 1e6)
@@ -69,10 +69,11 @@ end
     uneven = Airfoil("", [1.0; 0.5; 0.0; behind], [0.0; 0.1; 0.0; -0.4 .* behind .* (1 .- behind)])
     @test all(npanel -> issorted(Solver(uneven; npanel).panels.outline.curve.s), (10, 20))
     # a wake of any length has different nodes
-    for wake_length in (1e-6, 1e-3, 0.05, 3)
-        places = XFoil.wake_places(viscous(; wake_length).panels, wake_length)
-        @test last(places) ≈ wake_length rtol = 1e-2
-        @test all(>(0), diff(places))
+    for T in (Float64, Float32), wake_length in (1e-3, 0.05, 3), npanel in (10, 160, 400)
+        sol = Solver(naca_airfoil(12; T); reynolds = 1e6, wake_length, npanel)
+        steps = diff(XFoil.arc_lengths(XFoil.Wake(XFoil.potential_flow!(sol), zero(T), sol.settings.wake_length).nodes))
+        @test sum(steps) ≈ wake_length rtol = 1e-2
+        @test all(>(wake_length / 1000), steps)
     end
     for npanel in (10, 11, 15, 20, 33)      # coarse, but no crash
         @test solve_alpha!(viscous(; npanel), 2) isa Result
@@ -123,6 +124,15 @@ end
     @test iterate!(sol).converged
     solve_alpha!(sol, 8)
     @test !solve_cl!(sol, solve_alpha!(Solver(FOIL), 8).cl; iterations = 1).converged
+    # nor must a point that ends in an error or is interrupted
+    sol = viscous()
+    solve_alpha!(sol, 4)
+    sol.settings.ncrit = 4
+    @test_throws ArgumentError solve_alpha!(sol, big"1e400")
+    @test sprint(save_polar, sol, [good]) == sprint(save_polar, (s = viscous(); solve_alpha!(s, 4); s), [good])     # nothing has changed
+    @test_throws InterruptException XFoil.whole(() -> (sol.layer = nothing; throw(InterruptException())), sol)
+    @test_throws ArgumentError pressures(sol)
+    @test same(solve_alpha!(sol, 4), solve_alpha!(viscous(; ncrit = 4), 4); atol = 1e-6)
     # a hopeless point does not spoil the next one
     sol = viscous()
     @test !solve_alpha!(sol, 90).converged
@@ -140,6 +150,9 @@ end
     @test !solve_alpha!(viscous(; re_type = 2), -4).converged
     @test_logs (:warn, r"too little lift") match_mode = :any solve_alpha!(viscous(; re_type = 3), -4)
     @test_logs solve_cl!(Solver(FOIL), 10)      # no solution, so nothing to say about its speeds
+    @test !solve_cl!(Solver(naca_airfoil(12); mach = 1e-8, mach_type = 2), 1e-8).converged
+    # nothing depends on the point before after a restart
+    @test solve_alpha!(restart!((s = viscous(); solve_alpha!(s, 14.0005); s)), 14) == solve_alpha!(viscous(), 14)
     # the Mach number must belong to the lift
     @test !solve_alpha!(Solver(FOIL; mach = 0.3, mach_type = 2), -2).converged
     r = solve_alpha!(Solver(FOIL; mach = 0.3, mach_type = 2), 4)

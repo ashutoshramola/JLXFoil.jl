@@ -110,9 +110,9 @@ Options go to `Solver` as keywords, for example `mach = 0.3`, `ncrit = 5`, `xtri
 `npanel = 200`. `?XFoil.Settings` lists them all. Leave out `reynolds` for inviscid flow.
 
 A point that does not converge has `converged == false`, and its numbers are not a solution. The solver has then tried everything it knows: the
-boundary layer of the point before, a start from scratch, smaller steps, and the solutions of neighbouring angles. Sometimes `iterate!` still helps.
+boundary layer of the point before, a start from scratch, smaller steps, and the solutions at neighbouring angles (or lifts, if the lift is given). Sometimes `iterate!` still helps.
 
-With `re_type` or `mach_type` 2 the Reynolds or Mach number follows the lift, so points with a negative lift do not converge.
+With `re_type` 2 or 3 the Reynolds number follows the lift, with `mach_type` 2 the Mach number. Then only points with a positive lift converge.
 
 Some flows have several solutions, mostly near stall and at low Reynolds numbers. Which one you get can depend on the point before.
 
@@ -142,7 +142,7 @@ end
 | Original XFOIL 6.97, 1683 random points | CL within 1e-6, CD within 2e-7 where both converge to the same solution |
 
 The differences to the measurements are those of the method: XFOIL has them too. Of the random points, which include very difficult ones, 1211 converge in both
-programs, 241 only here, 7 only in XFOIL and 224 in neither. XFOIL arrives at the same result in 213 of the 241 if it comes from a neighbouring angle.
+programs, 240 only here, 7 only in XFOIL and 225 in neither. XFOIL arrives at the same result in 212 of the 240 if it comes from a neighbouring angle.
 Two of the flows have several solutions, and the programs arrive at different ones. `validation/run.jl fortran cases=1:561` repeats this. The report covers the first 60 cases.
 
 XFOIL is normally built in single precision, which changes CL by up to 0.0009 and CD by up to 0.00005 on these polars. The comparison uses a double precision

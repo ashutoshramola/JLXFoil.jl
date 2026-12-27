@@ -70,11 +70,11 @@ end
 Differences between two results in all quantities, `nothing` if one did not converge. What is missing in only one of them, or is not a
 number, gives `NaN`, which is not within any limit. Only inviscid flow has no transition.
 """
-function difference(f, j)
+function difference(f, j; viscous = true)
     f.converged && j.converged || return nothing
     return NamedTuple{QUANTITIES}(map(QUANTITIES) do q
         x, y = f[q], getproperty(j, q)
-        q in (:xtr_top, :xtr_bottom) && isnan(x) && isnan(y) ? 0.0 : abs(x - y)
+        !viscous && q in (:xtr_top, :xtr_bottom) && isnan(x) && isnan(y) ? 0.0 : abs(x - y)
     end)
 end
 within(difference, limits) = all(q -> difference[q] <= limits[q], QUANTITIES)
@@ -124,7 +124,8 @@ Some flows have several solutions, and where an iteration ends depends on where 
 from neighbouring angles, too. If it arrives at the result of XFoil.jl from one of them, that is also a solution of its equations.
 """
 function fortran_finds(l, (; foil, settings, kind, value, julia), limits)
-    kind === :cl && !(abs(julia.cl - value) <= limits.cl) && return false
+    reached, limit = kind === :cl ? (julia.cl, limits.cl) : (julia.alpha, limits.alpha)
+    abs(reached - value) <= limit || return false       # not what was asked for
     return any((-0.1, 0.1, -0.25, 0.25, -0.5, 0.5, -1.0, 1.0, -1.5, 1.5, -2.0, 2.0)) do away
         fortran_setup!(l, foil, Settings{Float64}(; settings...))
         fortran_point!(l, :alpha, julia.alpha + away, true)

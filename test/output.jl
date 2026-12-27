@@ -71,7 +71,11 @@ end
     laws = Solver(naca_airfoil(2412); reynolds = 1e6, mach = 0.2, re_type = 3, mach_type = 3)
     lifting = cl_polar!(laws, (0.4, 0.6))
     @test any(l -> startswith(l, " 3 1 Reynolds number ~ 1/CL") && occursin("Mach number fixed", l), lines_of(save_polar, laws, lifting))
-    @test_throws ArgumentError sprint(save_polar, laws, polar!(Solver(naca_airfoil(2412); reynolds = 1e6, mach = 0.2), (-4, 4)))
+    for alpha in (-4, 4)        # with and without lift
+        other = solve_alpha!(Solver(naca_airfoil(2412); reynolds = 1e6, mach = 0.2), alpha)
+        @test other.converged
+        @test_throws ArgumentError sprint(save_polar, laws, [other])
+    end
     for kw in ((; re_type = 2, mach_type = 2, mach = 0.2), (; re_type = 3), (; mach = 0.3))
         s = Solver(foil; reynolds = 1e6, kw...)
         pts = polar!(s, 1:6)
