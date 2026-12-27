@@ -1,0 +1,6 @@
+/source/
+/reference/build/
+Manifest*.toml
+*.dll
+*.exe
+*.obj
