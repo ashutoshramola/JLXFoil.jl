@@ -1,9 +1,18 @@
 # JLXFoil.jl
 
+[![Tests](https://github.com/ashutoshramola/JLXFoil.jl/actions/workflows/test.yml/badge.svg)](https://github.com/ashutoshramola/JLXFoil.jl/actions/workflows/test.yml)
+
 XFOIL in Julia: the methods of Mark Drela's program for analysing subsonic airfoils, written anew. It computes lift, drag,
 pitching moment, transition and pressure distributions for viscous or inviscid flow. No Fortran is needed.
 
-Needs Julia 1.13 or newer. Tested on Windows 11 and Linux (openSUSE Leap 16.0).
+Needs Julia 1.13 or newer. Tested on Windows and Linux. To install it:
+
+```julia
+using Pkg
+Pkg.add(url = "https://github.com/ashutoshramola/JLXFoil.jl")
+```
+
+Then:
 
 ```julia
 using JLXFoil
