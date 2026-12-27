@@ -1,12 +1,12 @@
-# What XFOIL can do, and what this port can do
+# What XFOIL can do, and what XFoil.jl can do
 
 The commands of XFOIL 6.97's menus, grouped by purpose. Commands that only move between menus or change how
 something is drawn (undo, zoom, window size, axis limits, hardcopy, names) are left out.
 
 **In short:** the analysis is complete: every kind of operating point XFOIL offers is here, except `CLI`. The common shape changes (flap, trailing edge gap, nose radius, thickness, camber) and plots are there too. Hinge moments,
-velocities off the surface, inverse design and editing single points are not ported.
+velocities off the surface, inverse design and editing single points are not included.
 
-## Analysis (OPER menu): ported
+## Analysis (OPER menu): included
 
 | XFOIL | Here |
 |---|---|
@@ -17,7 +17,8 @@ velocities off the surface, inverse design and editing single points are not por
 | `VISC`, `RE`, `MACH` | `reynolds`, `mach`, or `set_reynolds!`, `set_mach!` |
 | `TYPE` | `re_type`, `mach_type` |
 | `ITER` | `max_iterations`, or `iterations` in each call |
-| `VPAR`: `N`, `XTR`, `VACC`, `INIT` | `ncrit`, `xtrip`, `vaccel`, `restart!` |
+| `VPAR`: `N`, `XTR`, `INIT` | `ncrit`, `xtrip`, `restart!` |
+| `VPAR`: `VACC` | not needed: the equations are solved exactly |
 | `DAMP` (second amplification model) | `amplification_model = 1` |
 | `CPX`, `CPMN`, `CPWR` (pressures) | `pressures(sol)`, `save_pressures`; for `CPMN`, `minimum(pressures(sol).cp)` covers the airfoil but not the wake |
 | `BL`, `VPLO`, `UE`, `DUMP` (thicknesses, H, Cf, N, edge velocity) | `boundary_layer(sol)`, `save_boundary_layer` |
@@ -33,11 +34,10 @@ velocities off the surface, inverse design and editing single points are not por
 
 | XFOIL | What exists |
 |---|---|
-| `VPLO`: dissipation, shear stress coefficient | the arrays `dissipation` and `ctau` in `sol.bl`, by station |
+| `VPLO`: shear stress coefficient | the square root of it is `shear` in `sol.point.layer.states`, by node |
 | `CPV` (pressure vectors) | `pressures(sol)` |
-| `PCOP` (use the points as panels) | `XFoil.panels_from_points`, not exported |
-| `VPAR`: `LAG`, `GB`, `CTR`, `CFAC`, `REST` (model constants) | `XFoil.BLConstants`, no setting |
-| Sonic Cp shown on plots | `sol.op.cp_sonic` |
+| `PCOP` (use the points as panels) | `XFoil.Panels(points)` with complex points, not connected to `Solver` |
+| `VPAR`: `LAG`, `GB`, `CTR`, `CFAC`, `REST` (model constants) | numbers in the formulas in `src/closures.jl` and `src/intervals.jl`, no setting |
 
 ## Analysis: missing
 
@@ -48,9 +48,10 @@ velocities off the surface, inverse design and editing single points are not por
 | `FMOM`, `FNEW`, `HINC` | flap hinge moment |
 | `VELS` | velocity at a point off the surface |
 | `RGET`, `RDEL`, `CREF`, `FREF` | reference data for comparison |
+| Sonic Cp shown on plots | where the flow becomes supersonic |
 | `WDEF`, `RDEF` | save and read settings |
 
-## Changing the shape (GDES menu): ported
+## Changing the shape (GDES menu): included
 
 | XFOIL | Here |
 |---|---|
@@ -97,7 +98,8 @@ vectors (`CPV`), the sonic pressure line, and reference data on the same plot.
 - The Lednicer file format, multi-element files without a prompt, and checks on the input.
 - The wake length (`wake_length`), which XFOIL sets in its source code.
 - A point that ends in NaN is reported and forgotten. XFOIL carries the NaN into the points that follow.
-- `fix_dilw`, which corrects a wrong derivative, and `hvrat`, the Sutherland constant XFOIL never sets.
+- A difficult point is tried again without the old boundary layer, and more points converge.
+- `hvrat`, the Sutherland constant XFOIL never sets.
 
 ## Suggested order for the gaps
 
