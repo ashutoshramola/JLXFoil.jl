@@ -124,3 +124,21 @@ function Base.show(io::IO, ::MIME"text/plain", sol::Solver)
     other = setdiff(changed_settings(sol.settings), (:reynolds, :mach, :npanel))
     isempty(other) || print(io, "\n  ", join(("$f = $(setting_text(getfield(sol.settings, f)))" for f in other), ", "))
 end
+
+# plots
+
+"""
+    explore(airfoil; alpha = 4, reynolds = 1e6, mach = 0, hinge = 0.75, options...) -> Figure
+
+A window with sliders for the angle of attack, the Reynolds number, the Mach number and a flap, in which the pressures and the
+boundary layer follow at once. `hinge` is where the flap begins. Other options go to the [`Solver`](@ref), for example `ncrit`.
+
+Needs GLMakie for the window: `using GLMakie`.
+"""
+function explore end
+
+"What to do if the functions that need Makie are called without it."
+function hint_makie(io, err, args, kwargs)
+    err.f === explore && isempty(methods(explore)) && print(io, "\n`explore` needs Makie. Load it with `using GLMakie`.")
+end
+__init__() = Base.Experimental.register_error_hint(hint_makie, MethodError)

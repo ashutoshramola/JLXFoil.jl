@@ -1,44 +1,71 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# The plot recipes, without drawing anything: what they hand over to Plots.jl.
-using RecipesBase
+# The figures: what is in them, without looking at them.
+
+# before Makie is loaded, the message says what to do
+@testset "explore without Makie" begin
+    Base.get_extension(XFoil, :XFoilMakieExt) === nothing &&
+        @test_throws "using GLMakie" explore(naca_airfoil(2412))
+end
+
+using Makie
 
 @testset "plots" begin
-    lines(x; kw...) = RecipesBase.apply_recipe(Dict{Symbol,Any}(kw...), x)
-    foil = naca_airfoil(2412)
-    @test only(lines(foil)).args == (foil.x, foil.y)
+    panels(x...) = Base.get_extension(XFoil, :XFoilMakieExt).panels(x...)
+    axes(x...) = [block for (_, block) in panels(x...).content if block.type === :Axis]
+    title(x...) = first(axes(x...)).title
+    legends(x...) = count(((_, block),) -> block.type === :Legend, panels(x...).content)
+
+    foil, thin = naca_airfoil(2412), naca_airfoil(2408)
+    @test only(only(axes(foil)).plots).args == [foil.x, foil.y] && legends(foil) == 0
+    @test length(only(axes("a" => foil, "b" => thin)).plots) == 2 && legends("a" => foil, "b" => thin) == 1
+
     sol = Solver(foil; reynolds = 1e6)
-    @test_throws ArgumentError lines(sol)
+    @test_throws ArgumentError panels(sol)
     points = polar!(sol, 0:2:4)
+    p, b = pressures(sol), boundary_layer(sol)
+    @test length(axes(sol)) == 2 && occursin("CL", title(sol))
+    @test [curve.args[2] for curve in only(axes(p)).plots] == [p.cp, p.cp_inviscid]
+    @test only(axes(p)).yreversed
+    @test [length(a.plots) for a in axes(b)] == [3, 2, 6, 3]
+    @test_throws ArgumentError panels(b.top)
 
-    @test length(lines(sol)) == 2 && occursin("CL", lines(sol)[1].plotattributes[:title])
-    pressure = lines(pressures(sol))
-    @test [l.args[2] for l in pressure] == [pressures(sol).cp, pressures(sol).cp_inviscid]
-    @test pressure[1].plotattributes[:yflip]
-    @test !lines(pressures(sol); yflip = false)[1].plotattributes[:yflip]      # the user's choice wins
-    @test length(lines(boundary_layer(sol))) == 3 + 2 + 6 + 3
-    @test_throws ArgumentError lines(boundary_layer(sol).top)
+    a, moment, drag, transition = axes(points)
+    @test only(a.plots).args == [[p.alpha for p in points], [p.cl for p in points]]
+    @test only(drag.plots).args == [[p.cd for p in points], [p.cl for p in points]]
+    @test length(transition.plots) == 2 && legends(points) == 0
+    @test all(axis -> length(axis.plots) == 2, axes("a" => points, "b" => points)[1:3])
 
-    # only a new figure gets a title, and the user's own title wins
-    for x in (foil, pressures(sol), sol)
-        title(n; kw...) = get(lines(x; plot_object = (; n), kw...)[1].plotattributes, :title, nothing)
-        @test occursin("2412", title(0)) && title(2) === nothing && title(0; title = "mine") == "mine"
-    end
-
-    polar = lines(points; label = "a")
-    @test length(polar) == 5 && [l.plotattributes[:label] for l in polar] == ["a", "", "", "", ""]
-    @test polar[1].args == ([p.alpha for p in points], [p.cl for p in points])
-    @test polar[3].args == ([p.cd for p in points], [p.cl for p in points])
+    # points that failed leave a gap in a sweep and are marked elsewhere
     failed = solve_alpha!(sol, 3; iterations = 1)
-    @test !failed.converged && isnan(lines([points; failed])[1].args[2][end])
-    @test occursin("NOT CONVERGED", lines(sol)[1].plotattributes[:title])
-    @test length(lines(polar!(Solver(foil), 0:2))) == 2
-    @test length(lines(solve_alpha!(Solver(foil), 2) |> x -> [x])) == 2
-    @test length(lines(points[1:0])) == 5
-    @test eltype(lines(XFoil.Result{Float32}[])[1].args[1]) == Float32
-    # the shared panels are the same for viscous and inviscid sweeps
-    inviscid = lines(polar!(Solver(foil), 0:2))
-    @test all(a.plotattributes[k] == b.plotattributes[k] for (a, b) in zip(inviscid, polar), k in (:subplot, :xguide, :yguide))
-    single = Solver(naca_airfoil(2412; T = Float32); reynolds = 1e6)
-    mixed = [polar!(single, 0:2:4); solve_alpha!(single, 3; iterations = 1)]
-    @test all(l -> all(c -> eltype(c) == Float32, l.args), lines(mixed)) && isnan(lines(mixed)[1].args[1][end])
+    @test !failed.converged && isnan(only(axes([points; failed])[1].plots).args[2][end])
+    @test occursin("NOT CONVERGED", title(sol)) && occursin("NOT CONVERGED", title(boundary_layer(sol)))
+    @test length(axes(polar!(Solver(foil), 0:2))) == 2      # no drag without a boundary layer
+    @test length(axes(points[1:0])) == 2
+
+    single = polar!(Solver(naca_airfoil(2412; T = Float32); reynolds = 1e6), 0:2:4)
+    @test all(axis -> all(curve -> all(x -> eltype(x) == Float32, curve.args), axis.plots), axes(single))
+
+    # Makie accepts all of them, in a figure of its own and in one of ours
+    for x in ((foil,), (sol,), (p,), (b,), (points,), ("a" => points, "b" => points), ("a" => foil, "b" => thin))
+        @test plot(x...) isa Figure
+    end
+    figure = Figure()
+    plot(figure[1, 1], sol)
+    axis = Axis(figure[1, 2])
+    @test lines!(axis, foil) isa Lines && scatter!(axis, p) isa Scatter
+end
+
+@testset "explore" begin
+    figure = explore(naca_airfoil(2412); alpha = 2, reynolds = 1e6)
+    α, reynolds, mach, flap = only(filter(block -> block isa SliderGrid, figure.content)).sliders
+    title() = only(filter(contains("NACA"), [block.title[] for block in figure.content if block isa Axis]))
+    @test occursin("α 2.0°", title()) && occursin("CL 0.4496", title())
+    set_close_to!(α, 4)
+    @test occursin("CL 0.7146", title())
+    set_close_to!(mach, 0.3)
+    @test occursin("Mach 0.3", title())
+    set_close_to!(reynolds, log10(3e6))
+    before = title()
+    set_close_to!(flap, 10)
+    @test occursin("α 4.0°", title()) && title() != before
 end

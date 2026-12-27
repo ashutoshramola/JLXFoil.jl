@@ -86,9 +86,10 @@ These give XFOIL's results for ordinary airfoils and changes, except where XFOIL
 | `MDES` | full inverse design by conformal mapping |
 | `QDES` | mixed inverse design by panel method |
 
-## Plotting: with Plots.jl
+## Plotting: with Makie
 
-`plot` works on an airfoil, a solver, `pressures(sol)`, `boundary_layer(sol)` and the points of a sweep. Not there: pressure
+`plot` works on an airfoil, a solver, `pressures(sol)`, `boundary_layer(sol)` and the points of a sweep. `explore` opens a window
+with sliders, in which the pressures and the boundary layer follow the angle, the Reynolds and Mach numbers and a flap. Not there: pressure
 vectors (`CPV`), the sonic pressure line, and reference data on the same plot.
 
 ## Here, but not in XFOIL

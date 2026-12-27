@@ -34,6 +34,7 @@ export naca_airfoil, read_airfoil, unit_chord
 export deflect_flap, set_te_gap, nose_radius, scale_nose_radius
 export thickness_camber, set_thickness_camber, scale_thickness_camber, move_thickness_camber
 export solve_alpha!, solve_cl!, iterate!, polar!, cl_polar!, restart!, set_reynolds!, set_mach!
+export explore
 export pressures, boundary_layer, save_airfoil, save_polar, save_boundary_layer, save_pressures
 
 # Run one small sweep while the package is being precompiled, so that the compiled code is stored and the

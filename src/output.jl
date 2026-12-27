@@ -133,10 +133,11 @@ function save_polar(io::IO, sol::Solver, points)
     all(r -> matches_header(r, s), points) ||
         throw(ArgumentError("these points were solved at another Reynolds or Mach number than the last point of the solver"))
     law = ("fixed", "~ 1/sqrt(CL)", "~ 1/CL")
+    mach_type = s.mach_type == 2 ? 2 : 1        # 3 is fixed, too, although XFOIL writes the law of the Reynolds number
     blank = "  "
     println(io, blank, "\n", " "^7, "XFOIL.jl", " "^9, "Version ", something(pkgversion(@__MODULE__), "unknown"))
     println(io, blank, "\n Calculated polar for: ", join(split(sol.airfoil.name), " "), "\n", blank)
-    println(io, " ", s.re_type, " ", s.mach_type, rpad(" Reynolds number " * law[s.re_type], 29), rpad("   Mach number " * law[s.mach_type], 29))
+    println(io, " ", s.re_type, " ", mach_type, rpad(" Reynolds number " * law[s.re_type], 29), rpad("   Mach number " * law[mach_type], 29))
     println(io, blank, "\n xtrf = ", fixed(s.xtrip[1], 7, 3), " (top)    ", fixed(s.xtrip[2], 9, 3), " (bottom)  ")
     println(io, " Mach = ", fixed(s.mach, 7, 3), "     Re = ", fixed(s.reynolds / 1.0e6, 9, 3), " e 6     Ncrit = ", fixed(s.ncrit, 7, 3), "\n", blank)
     println(io, "   alpha    CL        CD       CDp       CM     Top_Xtr  Bot_Xtr")
@@ -150,8 +151,8 @@ end
 
 "True if a point's Mach and Reynolds numbers follow from the settings."
 function matches_header(r::Result, s::Settings)
-    r.cl < 0.05 && !(s.re_type == s.mach_type == 1) && return true     # the variation with lift is capped here
-    fits(value, reference, power) = isapprox(value, reference / r.cl^power; rtol = 1e-2, atol = 1e-6)
+    follows(reference, power) = iszero(reference) ? reference : reference / max(r.cl, 0)^power
+    fits(value, reference, power) = isapprox(value, follows(reference, power); rtol = 1e-2, atol = 1e-6)
     return fits(r.reynolds, s.viscous ? s.reynolds : 0, (0, 0.5, 1)[s.re_type]) && fits(r.mach, s.mach, s.mach_type == 2 ? 0.5 : 0)
 end
 

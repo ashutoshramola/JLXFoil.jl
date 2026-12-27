@@ -4,11 +4,11 @@
 #     julia --project=examples -e "using Pkg; Pkg.instantiate()"      once
 #     julia --project=examples examples/tour.jl [folder]              writes the pictures to `folder`, or to `plots`
 
-using XFoil, Plots
+using XFoil, CairoMakie
 
 folder = isempty(ARGS) ? "plots" : ARGS[1]
 mkpath(folder)
-save(name) = savefig(joinpath(folder, name))
+picture(name, figure) = save(joinpath(folder, name), figure)
 
 # ---- One point ----
 
@@ -16,45 +16,35 @@ foil = naca_airfoil(2412)
 sol = Solver(foil; reynolds = 1e6)
 display(solve_alpha!(sol, 4))
 
-plot(sol)
-save("pressures.png")
+picture("pressures.png", plot(sol))
+picture("boundary_layer.png", plot(boundary_layer(sol)))
 
-plot(boundary_layer(sol))
-save("boundary_layer.png")
-
-# ---- Sweeps: `plot!` adds another one to the same figure ----
+# ---- Sweeps, alone or together ----
 
 plain = polar!(restart!(sol), -4:18)
 display(plain)
 
 flapped = deflect_flap(foil, 10; x = 0.75)
 with_flap = polar!(Solver(flapped; reynolds = 1e6), -4:14)
-
-plot(plain; label = "NACA 2412")
-plot!(with_flap; label = "flap 10° down")
-save("polars.png")
-
-# ---- Reynolds numbers ----
+picture("polars.png", plot("NACA 2412" => plain, "flap 10° down" => with_flap))
 
 sweep(reynolds) = polar!(Solver(foil; reynolds), 0:15)
-plot(sweep(2e5); label = "Re 2e5")
-plot!(sweep(1e6); label = "Re 1e6")
-plot!(sweep(5e6); label = "Re 5e6")
-save("reynolds.png")
+picture("reynolds.png", plot("Re 2e5" => sweep(2e5), "Re 1e6" => sweep(1e6), "Re 5e6" => sweep(5e6)))
 
 # ---- Shapes ----
 
 thin = set_thickness_camber(foil; thickness = 0.08)
-plot(foil; label = "NACA 2412", title = "Changing an airfoil", fillalpha = 0, size = (850, 300), legend = :topright)
-plot!(flapped; label = "flap 10° down", fillalpha = 0, linecolor = "#D55E00")
-plot!(thin; label = "8 % thick", fillalpha = 0, linecolor = "#009E73")
-save("shapes.png")
+picture("shapes.png", plot("NACA 2412" => foil, "flap 10° down" => flapped, "8 % thick" => thin))
 
 # ---- Your own plots: results are ordinary vectors ----
 
 reliable = filter(p -> p.converged, plain)
-best = argmax(p -> p.cl / p.cd, reliable)
-plot([p.alpha for p in reliable], [p.cl / p.cd for p in reliable]; label = "", linewidth = 2, framestyle = :box,
-     xguide = "angle of attack (°)", yguide = "CL / CD", title = "NACA 2412, Re 1 000 000")
-scatter!([best.alpha], [best.cl / best.cd]; label = "best: $(round(Int, best.cl / best.cd)) at $(best.alpha)°")
-save("glide_ratio.png")
+ratio = [p.cl / p.cd for p in reliable]
+best = argmax(ratio)
+
+figure = Figure(size = (650, 420))
+title = "NACA 2412, Re 1e6: best CL / CD is $(round(Int, ratio[best])) at $(reliable[best].alpha)°"
+axis = Axis(figure[1, 1]; xlabel = "angle of attack (°)", ylabel = "CL / CD", title)
+lines!(axis, [p.alpha for p in reliable], ratio; linewidth = 2)
+scatter!(axis, reliable[best].alpha, ratio[best]; markersize = 12)
+picture("glide_ratio.png", figure)

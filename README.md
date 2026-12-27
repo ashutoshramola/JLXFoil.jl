@@ -66,26 +66,41 @@ solve_alpha!(Solver(flapped; reynolds = 1e6), 4)
 
 ### Plots
 
-Load [Plots.jl](https://docs.juliaplots.org) as well to plot results, airfoils and sweeps:
+Load [Makie](https://docs.makie.org) as well, as CairoMakie for pictures or as GLMakie for windows:
 
 ```julia
-using Plots
+using CairoMakie
 
 plot(sol)                                             # pressures and the airfoil
 plot(boundary_layer(sol))                             # shape parameter, friction, thicknesses, edge velocity
-plot(points; label = "NACA 2412")                     # the polar
-plot!(polar!(Solver(flapped; reynolds = 1e6), 0:2:12); label = "10° flap")
-plot(foil)
+plot(points)                                          # the polar
+plot("plain" => points, "10° flap" => polar!(Solver(flapped; reynolds = 1e6), 0:2:12))
+plot("plain" => foil, "10° flap" => flapped)
+save("polar.png", plot(points))
 ```
 
 ![Pressures on a NACA 2412 at 4°](docs/images/pressures.png)
 ![Polars with and without flap](docs/images/polars.png)
 
-[examples/tour.jl](examples/tour.jl) draws these and more, step by step:
+In a figure of your own, `plot(figure[1, 2], sol)` puts everything in one place, and `lines!(axis, foil)` or `lines!(axis, pressures(sol))`
+adds single curves to an axis.
+
+`explore` opens a window with sliders for the angle of attack, the Reynolds and Mach numbers and a flap. Everything else follows at once:
+
+```julia
+using GLMakie
+
+explore(foil)
+```
+
+![The window of explore](docs/images/explore.png)
+
+[examples/tour.jl](examples/tour.jl) draws the pictures step by step, [examples/explore.jl](examples/explore.jl) opens the window:
 
 ```
 julia --project=examples -e "using Pkg; Pkg.instantiate()"
 julia --project=examples examples/tour.jl
+julia --project=examples examples/explore.jl 4415
 ```
 
 ### Good to know
