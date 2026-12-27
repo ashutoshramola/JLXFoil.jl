@@ -1,4 +1,9 @@
-# JLXFoil.jl
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/src/assets/logo-text-dark.svg">
+    <img src="docs/src/assets/logo-text.svg" alt="JLXFoil.jl" width="440">
+  </picture>
+</h1>
 
 [![Tests](https://github.com/ashutoshramola/JLXFoil.jl/actions/workflows/test.yml/badge.svg)](https://github.com/ashutoshramola/JLXFoil.jl/actions/workflows/test.yml)
 
@@ -179,6 +184,7 @@ The interactive menus, inverse design, flap hinge moments, moving single points 
 ## Working on it
 
 [docs/DESIGN.md](docs/DESIGN.md) explains the ideas behind the code, where to find what, and how XFOIL's routines correspond to it.
+[docs/logo.jl](docs/logo.jl) draws the logo, with streamlines computed by the package.
 `] test` checks that the code works. `julia --project=. validation/run.jl` checks that the numbers are right.
 
 ## In honour of XFOIL
