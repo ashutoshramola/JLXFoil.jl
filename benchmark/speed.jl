@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Times whole polars: the port against the original Fortran, both double precision and single threaded.
-# usage: julia --project=. benchmark/speed.jl [dp | dp_native]      (needs reference/build)
+# usage: julia --project=. benchmark/speed.jl [dp | dp_native] [case ...]      (needs reference/build)
 using XFoil, Printf
 include("../test/fortran.jl")
 include("../test/cases.jl")
@@ -12,6 +12,7 @@ build = isempty(ARGS) ? "dp" : ARGS[1]
 lib = FortranRef.load(build)
 @printf("Fortran build: %s\n%-22s %6s %12s %12s %8s\n", build, "case", "points", "Fortran ms", "Julia ms", "ratio")
 for (name, foil, kw, sweep) in POLAR_CASES
+    length(ARGS) < 2 || name in ARGS[2:end] || continue
     n = length(julia_polar(foil, kw, sweep))
     tf = best(() -> fortran_polar(lib, foil, kw, sweep))
     tj = best(() -> julia_polar(foil, kw, sweep))

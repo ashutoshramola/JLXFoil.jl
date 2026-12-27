@@ -440,7 +440,7 @@ function solve_alpha_inviscid!(sol::Solver{T}) where {T}
         pressure_coefficient!(view(inv.cp_inv, 1:n), view(inv.q, 1:n), s.qinf, op.mach)
     end
 
-    return nothing
+    return converged
 end
 
 """
@@ -524,7 +524,7 @@ function solve_cl_inviscid!(sol::Solver{T}) where {T}
         pressure_coefficient!(view(inv.cp_inv, 1:n), view(inv.q, 1:n), s.qinf, op.mach)
     end
 
-    return nothing
+    return converged
 end
 
 """
@@ -658,12 +658,13 @@ function solve_viscous!(sol::Solver{T}, iterations::Integer) where {T}
     end
 
     if !converged
-        # XFOIL quirk: valid.converged is not cleared on non-convergence (caller clears it beforehand)
+        # XFOIL leaves LVCONV alone here, so an earlier success could be mistaken for this point's
+        v.converged = false
         @debug "solve_viscous!: Convergence failed"
     end
 
     pressure_coefficient!(inv.cp_inv, inv.q, s.qinf, op.mach)
     pressure_coefficient!(inv.cp_visc, inv.q_visc, s.qinf, op.mach)
 
-    return nothing
+    return converged
 end

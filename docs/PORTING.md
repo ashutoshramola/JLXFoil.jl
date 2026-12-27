@@ -17,7 +17,9 @@ variable behind every field are in `src/types.jl`.
    Compute pi as `T(pi)`. `X**2` is `x^2`; `X**0.5` is `x^T(0.5)`; `SQRT` is `sqrt`.
 5. **Fortran semantics to watch:** `SIGN(a,b)` is `copysign(abs(a), b)`; `INT`/assignment to integer
    truncates (`trunc(Int, x)`); integer division is `÷`; `ATAN2(y,x)` is `atan(y, x)`;
-   `MAX`/`MIN` are `max`/`min`; a `DO` variable keeps its value (last + 1) after the loop ends.
+   `MAX`/`MIN` are `max`/`min`, which `src/fortran_math.jl` redefines to treat NaN as compiled Fortran does,
+   like `sqrt`, `log` and `^` of negative numbers. Keep the argument order. A condition that guards a `GO TO`
+   is inverted as `!(a <= b)`, not `a > b`, because NaN takes a different path; a `DO` variable keeps its value (last + 1) after the loop ends.
    Implicit typing: names starting with I-N are integers unless declared.
 6. **Replace `GO TO`** with loops, `break`, `continue`, `if` and early `return`. `@goto` only if
    nothing else is clear.

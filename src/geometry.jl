@@ -173,7 +173,7 @@ function _parse_floats(::Type{T}, line::AbstractString, maxn::Int) where {T<:Rea
     body = first(split(line, '!'; limit=2))
     vals = T[]
     for tok in split(body, (' ', '\t', ','); keepempty=false)
-        v = tryparse(T, tok)
+        v = tryparse(T, replace(tok, r"[dD]" => "e"))      # Fortran writes 1.0D0
         v === nothing && return vals, true
         push!(vals, v)
         length(vals) == maxn && break
@@ -182,101 +182,112 @@ function _parse_floats(::Type{T}, line::AbstractString, maxn::Int) where {T<:Rea
 end
 
 """
-    read_airfoil(path; T=Float64) -> Airfoil{T}
+    read_airfoil(path; element, T=Float64) -> Airfoil{T}
 
-Read a plain, labeled, or single-element MSES airfoil coordinate file, skipping `#`/`!`
-comment lines and handling space, tab, or comma delimiters. Coordinates given in
-clockwise order are reversed to counterclockwise. Fortran: `AREAD` (aread.f), `LOAD` (xfoil.f)
+Read an airfoil coordinate file: plain, labeled (first line is a name), MSES, or Lednicer (point
+counts, then the upper and lower surfaces, each from the leading edge). Skips `#` and `!` comments
+and accepts spaces, tabs or commas. For a file with several elements, choose one with `element`.
+Fortran: `AREAD` (aread.f), `LOAD` (xfoil.f); XFOIL does not read the Lednicer format.
 """
-function read_airfoil(path; T::Type{F}=Float64) where {F<:Real}
-    lines = open(path, "r") do io
-        collect(eachline(io))
+function read_airfoil(path; element::Union{Nothing,Integer}=nothing, T::Type{F}=Float64) where {F<:Real}
+    fail(why) = throw(ArgumentError("read_airfoil: $why in $path"))
+    text = replace(read(path, String), '\ufeff' => "")
+    lines = [(i, l) for (i, l) in enumerate(eachline(IOBuffer(text))) if !isempty(strip(l)) && !_is_comment_line(l)]
+    length(lines) < 2 && fail("no coordinates")
+
+    name = ""
+    first_row = 1
+    vals, bad = _parse_floats(F, lines[1][2], 2)
+    if bad || length(vals) < 2
+        name = String(strip(lines[1][2]))
+        vals, bad = _parse_floats(F, lines[2][2], 4)
+        (bad || length(vals) < 2) && fail("no coordinates after the name")
+        # four numbers are the domain limits of an MSES file, unless every row has that many
+        limits = length(vals) == 4 && length(lines) > 2 && length(_parse_floats(F, lines[3][2], 4)[1]) < 4
+        first_row = limits ? 3 : 2
     end
 
-    idx = 1
-    nlines = length(lines)
-
-    # First non-comment line
-    while idx <= nlines && _is_comment_line(lines[idx])
-        idx += 1
-    end
-    idx > nlines && error("read_airfoil: empty or unrecognizable file: $path")
-    line1 = lines[idx]
-    idx1 = idx
-    idx += 1
-
-    # Second non-comment line
-    while idx <= nlines && _is_comment_line(lines[idx])
-        idx += 1
-    end
-    idx > nlines && error("read_airfoil: unrecognizable file format: $path")
-    line2 = lines[idx]
-    idx2 = idx
-
-    # Try to read two numbers from first line
-    vals1, err1 = _parse_floats(F, line1, 2)
-    if !err1 && length(vals1) >= 2
-        # Plain airfoil file (no name header)
-        name = ""
-        start_idx = idx1
-    else
-        # First line is a name string; inspect second line
-        name = String(strip(line1))
-        vals2, err2 = _parse_floats(F, line2, 4)
-        if err2 || length(vals2) < 2
-            error("read_airfoil: unrecognizable file format: $path")
-        elseif length(vals2) == 2
-            # Labeled generic airfoil file
-            start_idx = idx2
+    elements = [(F[], F[])]
+    for (i, line) in lines[first_row:end]
+        vals, bad = _parse_floats(F, line, 2)
+        (bad || length(vals) < 2 || !all(isfinite, vals)) && fail("line $i does not hold two numbers")
+        if vals[1] == 999 && vals[2] == 999
+            push!(elements, (F[], F[]))
         else
-            # MSES/MISES file: second line holds domain bounds, coordinates follow
-            start_idx = idx2 + 1
+            push!(elements[end][1], vals[1])
+            push!(elements[end][2], vals[2])
         end
     end
+    filter!(e -> !isempty(e[1]), elements)
+    isempty(elements) && fail("no coordinates")
+    if length(elements) > 1 && element === nothing
+        fail("found $(length(elements)) elements, so choose one with `element = 1`, for example,")
+    end
+    k = something(element, 1)
+    k in eachindex(elements) || fail("there is no element $k")
+    return Airfoil{F}(name, _from_lednicer(elements[k]...)...)
+end
 
-    x = F[]
-    y = F[]
-    for i in start_idx:nlines
-        line = lines[i]
-        _is_comment_line(line) && continue
+"""
+Joins the two surfaces if the first row holds their point counts, as in Lednicer files. The surfaces must also
+start close together and end close together, because the first point of an ordinary contour can look like counts.
+"""
+function _from_lednicer(x, y)
+    nu, nl = x[1], y[1]
+    if isinteger(nu) && isinteger(nl) && nu > 1 && nl > 1 && nu + nl == length(x) - 1
+        up, low = 2:Int(nu)+1, Int(nu)+2:length(x)
+        size = hypot(-(extrema(@view x[2:end])...), -(extrema(@view y[2:end])...))
+        apart(i, j) = hypot(x[i] - x[j], y[i] - y[j]) > size / 4
+        (apart(first(up), first(low)) || apart(last(up), last(low))) && return x, y
+        # both surfaces normally start at the same leading edge point: keep it once
+        same = x[first(up)] == x[first(low)] && y[first(up)] == y[first(low)]
+        low = same ? low[2:end] : low
+        return [x[reverse(up)]; x[low]], [y[reverse(up)]; y[low]]
+    end
+    return x, y
+end
 
-        vals, err = _parse_floats(F, line, 2)
-        err && error("read_airfoil: read error at line $i in $path")
-        length(vals) < 2 && continue
+"""
+    unit_chord(airfoil) -> Airfoil
 
-        xi = vals[1]
-        yi = vals[2]
-        if xi == F(999) && yi == F(999)
-            break
+Move the leading edge to the origin and scale the chord to 1. Coefficients assume a chord of 1, so do
+this for coordinates in percent or millimetres. The airfoil is not rotated. Fortran: `NORM` (xfoil.f), which
+divides by the horizontal extent instead and so gives another chord if the airfoil is inclined.
+"""
+function unit_chord(airfoil::Airfoil{T}) where {T}
+    check_shape(airfoil)
+    x, y = airfoil.x, airfoil.y
+    s, xs, ys = similar(x), similar(x), similar(x)
+    arc_length!(s, x, y)
+    segmented_spline!(xs, x, s)
+    segmented_spline!(ys, y, s)
+    s_le = leading_edge(x, xs, y, ys, s)
+    x_le = spline_eval(s_le, x, xs, s)
+    y_le = spline_eval(s_le, y, ys, s)
+    chord = hypot((x[1] + x[end]) / 2 - x_le, (y[1] + y[end]) / 2 - y_le)
+    return Airfoil{T}(airfoil.name, (x .- x_le) ./ chord, (y .- y_le) ./ chord)
+end
+
+"Throws an `ArgumentError` for shapes that cannot be paneled."
+function check_shape(airfoil::Airfoil)
+    x, y = airfoil.x, airfoil.y
+    n = length(x)
+    n >= 5 || throw(ArgumentError("airfoil has $n points: at least 5 are needed"))
+    # Compare distances along the contour as the splines do: rounding can make distinct points coincide.
+    s = arc_length!(similar(x), x, y)
+    for i in 3:n
+        if s[i] == s[i-1] == s[i-2]
+            throw(ArgumentError("airfoil points $(i-2) to $i coincide (two coinciding points mark a sharp corner)"))
         end
-        push!(x, xi)
-        push!(y, yi)
     end
-
-    nb = length(x)
-    nb < 2 && error("read_airfoil: fewer than 2 coordinate points in $path")
-
-    # Calculate airfoil area assuming counterclockwise ordering
-    area = zero(F)
-    for i in 1:nb
-        ip = i == nb ? 1 : i + 1
-        area += F(0.5) * (y[i] + y[ip]) * (x[i] - x[ip])
+    s[1] == s[2] && throw(ArgumentError("airfoil points 1 and 2 coincide"))
+    s[n-1] == s[n] && throw(ArgumentError("airfoil points $(n-1) and $n coincide"))
+    size = Base.max(maximum(x) - minimum(x), maximum(y) - minimum(y))
+    signed_area(x, y) > 1e-7 * size^2 || throw(ArgumentError("airfoil has no thickness"))
+    if hypot(x[1] - x[n], y[1] - y[n]) > size / 2
+        throw(ArgumentError("airfoil is open: its first and last points must both be at the trailing edge"))
     end
-
-    # If area is negative (clockwise order), reverse coordinate order
-    if area < zero(F)
-        for i in 1:(nb ÷ 2)
-            j = nb - i + 1
-            xtmp = x[j]
-            ytmp = y[j]
-            x[j] = x[i]
-            y[j] = y[i]
-            x[i] = xtmp
-            y[i] = ytmp
-        end
-    end
-
-    return Airfoil{F}(name, x, y)
+    return airfoil
 end
 
 """
@@ -547,10 +558,10 @@ function make_panels(airfoil::Airfoil{T}, settings::Settings) where {T}
     xb = airfoil.x
     yb = airfoil.y
     nb = length(xb)
-    nb < 2 && throw(ArgumentError("make_panels: airfoil must have at least 2 points"))
+    check_shape(airfoil)
 
     npan = settings.npanel
-    npan < 2 && throw(ArgumentError("make_panels: settings.npanel must be at least 2"))
+    npan >= 10 || throw(ArgumentError("npanel must be at least 10, got $npan"))
     cvpar = T(settings.bunching)
     cterat = T(settings.te_density)
     ctrrat = T(settings.refine_density)
@@ -977,7 +988,7 @@ Fortran: `ABCOPY` (xgdes.f)
 """
 function panels_from_points(airfoil::Airfoil{T}) where {T}
     nb = length(airfoil.x)
-    nb <= 1 && throw(ArgumentError("panels_from_points: airfoil must have at least 2 points"))
+    check_shape(airfoil)
 
     xbuf = copy(airfoil.x)
     ybuf = copy(airfoil.y)

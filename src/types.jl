@@ -4,6 +4,12 @@
 
 """
 Everything the user can choose. Defaults are those of XFOIL's `INIT`.
+
+A `Solver` keeps its own copy, which may be changed through `sol.settings`. Changes take effect at the next
+point. Changing a paneling setting builds new panels, which also forgets the boundary layer.
+
+XFOIL's `TYPE` command sets `re_type` and `mach_type` together: TYPE 1 is the default, TYPE 2 (fixed lift) is
+`re_type = 2, mach_type = 2`, and TYPE 3 (fixed lift and speed, varying chord) is `re_type = 3, mach_type = 1`.
 """
 Base.@kwdef mutable struct Settings{T<:Real}
     # paneling
@@ -14,8 +20,8 @@ Base.@kwdef mutable struct Settings{T<:Real}
     refine_top::NTuple{2,T} = (1.0, 1.0)    # [XSREF1, XSREF2] top side refined x/c limits
     refine_bottom::NTuple{2,T} = (1.0, 1.0) # [XPREF1, XPREF2] bottom side refined x/c limits
     # flow
-    viscous::Bool = false                   # [LVISC]
     reynolds::T = 0.0                       # [REINF1] Reynolds number (at CL = 1 if re_type != 1)
+    viscous::Bool = reynolds > 0            # [LVISC]
     mach::T = 0.0                           # [MINF1]  Mach number (at CL = 1 if mach_type != 1)
     re_type::Int = 1                        # [RETYP]  1: fixed, 2: ~ 1/sqrt(CL), 3: ~ 1/CL
     mach_type::Int = 1                      # [MATYP]  1: fixed, 2: ~ 1/sqrt(CL), 3: fixed
@@ -30,7 +36,7 @@ Base.@kwdef mutable struct Settings{T<:Real}
     vaccel::T = 0.01                        # [VACCEL] drop tolerance of the Newton solver
     # gas
     gamma_gas::T = 1.4                      # [GAMMA]  Cp/Cv
-    qinf::T = 1.0                           # [QINF]   freestream speed
+    qinf::T = 1.0                           # [QINF]   freestream speed: always 1, all speeds are relative to it
     # XFOIL quirks, kept by default so results match the Fortran
     hvrat::T = 0.0                          # [HVRAT]  Sutherland constant; never set in the Fortran solver (0.35 is physical)
     fix_dilw::Bool = false                  # true corrects the sign error in DILW's Hk derivative
@@ -38,12 +44,31 @@ end
 
 """
 Airfoil coordinates as given: trailing edge, over the top, around the nose and back along
-the bottom (counterclockwise). [XB, YB, NB, NAME]
+the bottom (counterclockwise). Points in the other order are reversed. [XB, YB, NB, NAME]
 """
 struct Airfoil{T<:Real}
     name::String
     x::Vector{T}
     y::Vector{T}
+    function Airfoil{T}(name, x, y) where {T}
+        length(x) == length(y) || throw(ArgumentError("airfoil has $(length(x)) x and $(length(y)) y coordinates"))
+        all(isfinite, x) && all(isfinite, y) || throw(ArgumentError("airfoil coordinates must be finite numbers"))
+        return signed_area(x, y) < 0 ? new{T}(name, reverse(x), reverse(y)) : new{T}(name, x, y)
+    end
+end
+
+function Airfoil(name, x::AbstractVector, y::AbstractVector)
+    return Airfoil{float(promote_type(eltype(x), eltype(y)))}(name, x, y)
+end
+
+"Area inside the closed contour, positive if it runs counterclockwise."
+function signed_area(x, y)
+    area = zero(eltype(x)) / 2
+    for i in eachindex(x)
+        j = i == lastindex(x) ? firstindex(x) : i + 1
+        area += (y[i] + y[j]) * (x[i] - x[j]) / 2
+    end
+    return area
 end
 
 """
@@ -246,7 +271,7 @@ Base.@kwdef struct BLConstants{T<:Real}
     ctrcon::T = 1.8     # initial shear stress at transition
     ctrcex::T = 3.3
     duxcon::T = 1.0
-    ctcon::T = 0.5 / (gacon^2 * gbcon)
+    ctcon::T = T(0.5) / (T(gacon)^2 * T(gbcon))
     cffac::T = 1.0
 end
 
@@ -346,6 +371,8 @@ Base.@kwdef mutable struct Valid
     ipan::Bool = false          # [LIPAN]
     bl::Bool = false            # [LBLINI]
     converged::Bool = false     # [LVCONV]
+    solved::Bool = false        # a point has been solved with the current panels, and
+    solved_viscous::Bool = false # whether it was viscous
 end
 
 """
@@ -364,12 +391,15 @@ mutable struct Solver{T<:Real}
     interval::Interval{T}
     op::OperatingPoint{T}
     valid::Valid
+    applied::Settings{T}    # copy of the settings used for the last point
 end
+
+Base.copy(s::Settings{T}) where {T} = Settings{T}((getfield(s, f) for f in fieldnames(Settings))...)
 
 function Solver(airfoil::Airfoil{T}, settings::Settings{T}, panels::Panels{T}) where {T}
     n, nw = panels.n, panels.nw
     nmax = n + nw + 4
-    sol = Solver{T}(airfoil, settings, panels, Inviscid{T}(n, nw), BoundaryLayer{T}(nmax),
-                    Newton{T}(n, nw, nmax), Interval{T}(), OperatingPoint{T}(), Valid())
+    sol = Solver{T}(airfoil, copy(settings), panels, Inviscid{T}(n, nw), BoundaryLayer{T}(nmax),
+                    Newton{T}(n, nw, nmax), Interval{T}(), OperatingPoint{T}(), Valid(), copy(settings))
     return sol
 end

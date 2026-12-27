@@ -14,7 +14,7 @@ arraydiff(a, b) = maximum(abs.(a .- b); init = 0.0) / max(maximum(abs, b; init =
 
 "Passes when `sol` and the Fortran agree; otherwise prints the worst fields."
 function agree(label, sol, l; tol = TOL, kw...)
-    isdefined(XFoil, :SAMEMATH) && (tol = min(tol, 1e-12))   # measured: 2e-13 for panel placement, otherwise 0
+    isdefined(XFoil, :SAMEMATH) && (tol = 1e-15)     # one or two bits; most differences are exactly 0
     bad = differences(sol, l; tol, kw...)
     isempty(bad) || println("  ", label, ": ", length(bad), " fields differ; worst: ",
                             join(("$(b[1])$(b[3] === nothing ? "" : string(Tuple(b[3]))) $(round(b[2]; sigdigits = 2))" for b in first(bad, 6)), ", "))
@@ -157,8 +157,14 @@ const FACTORS = isdefined(XFoil, :SAMEMATH) ? () : (:aij, :pivot)
 const WORK = (:dzdg, :dzdm, :dqdg, :dqdm, :qtan1, :qtan2)
 
 "Runs one routine in both languages from the Fortran's current state and compares everything."
-function same!(l, s, name, f!; tol = TOL, skip = (), args = (), parts = (:panels, :inviscid, :bl, :op, :valid))
+function same!(l, s, name, f!; tol = TOL, skip = (), args = (), parts = (:panels, :inviscid, :bl, :op, :valid), erase = ())
     sol = pull!(blank(l, s), l)
+    # remove answers the Fortran had already worked out, so a routine that does nothing cannot pass
+    for (part, field) in erase
+        a = getfield(getfield(sol, part), field)
+        a isa AbstractArray ? fill!(a, zero(eltype(a))) : setfield!(getfield(sol, part), field, zero(a))
+        l[Dict(Dict(FortranRef.FIELDS)[part])[field]] = 0       # the Fortran keeps leftovers in unused slots
+    end
     f!(sol, args...)
     call(l, name, args...)
     ok = agree(name, sol, l; tol, parts, skip)
@@ -188,9 +194,9 @@ function test_panel(l)
                 same!(l, s, :QISET, X.inviscid_velocity!)
                 sol = pull!(blank(l, s), l); X.source_influence!(sol); call(l, :QDCALC)
                 @test agree("QDCALC", sol, l; tol = 1e-9, parts = (:panels, :inviscid, :valid), skip = WORK)
-                same!(l, s, :STFIND, X.find_stagnation!); same!(l, s, :IBLPAN, X.map_stations!); same!(l, s, :XICALC, X.station_arc_lengths!)
+                same!(l, s, :STFIND, X.find_stagnation!); same!(l, s, :IBLPAN, X.map_stations!); same!(l, s, :XICALC, X.station_arc_lengths!; erase = ((:bl, :xi),))
                 call(l, :IBLSYS)
-                same!(l, s, :UICALC, X.inviscid_edge_velocity!)
+                same!(l, s, :UICALC, X.inviscid_edge_velocity!; erase = ((:bl, :ue_inv), (:bl, :ue_inv_alpha)))
             end
         end
         s = settings(); fortran_point!(l, s, 2412, 3.0; iterations = 3)
@@ -263,7 +269,7 @@ function test_marching(l)
             for is in 1:2
                 sol = pull!(blank(l, s), l); X.set_trip!(sol, is); call(l, :XIFSET, is); @test rel(sol.interval.xiforc, l[:XIFORC]) < 1e-11
             end
-            same!(l, s, :IBLSYS, X.number_equations!)
+            same!(l, s, :IBLSYS, X.number_equations!; erase = ((:bl, :isys), (:bl, :nsys)))
             # start both marches from the inviscid edge velocity
             l[:UEDG] = l[:UINV]
             same!(l, s, :MRCHUE, X.march_direct!; tol = 1e-8, parts = STATE)
@@ -307,9 +313,25 @@ function test_operating(l)
             l[:NW] = l[:N] ÷ 8 + 2      # the port always has room for the wake
             l[:ALFA] = 5DTOR; same!(l, s, :SPECAL, X.solve_alpha_inviscid!; tol = 1e-10, skip = WORK)
             l[:CLSPEC] = 0.9; same!(l, s, :SPECCL, X.solve_cl_inviscid!; tol = 1e-10, skip = WORK)
-            same!(l, s, :CDCALC, X.integrate_drag!); same!(l, s, :TECALC, X.te_strengths!)
+            same!(l, s, :CDCALC, X.integrate_drag!; erase = ((:op, :cd), (:op, :cd_friction))); same!(l, s, :TECALC, X.te_strengths!)
         end
     end
 end
 
 const ROUTINE_TESTS = (test_spline, test_linsolve, test_closures, test_geometry, test_panel, test_blsys, test_marching, test_newton, test_operating)
+
+"Everything a user can read after a point, against the Fortran's own variables."
+function test_public(l)
+    for kw in ((;), (; mach = 0.4), (; xtrip = (0.2, 0.2)), (; viscous = false))
+        s = settings(; kw...)
+        fortran_point!(l, s, 4415, 5.0; iterations = s.viscous ? 20 : 0)
+        sol = X.Solver(X.naca_airfoil(4415), s)
+        r, c, n = X.solve_alpha!(sol, 5.0), X.surface(sol), sol.panels.n
+        @test r.converged
+        @test abs(r.cl - l[:CL]) < 1e-9 && abs(r.cm - l[:CM]) < 1e-9 && abs(r.cd_pressure - l[:CDP]) < 1e-9
+        @test r.mach == l[:MINF]
+        @test maximum(abs, c.x .- l[:X][1:n]) < 1e-12 && maximum(abs, c.y .- l[:Y][1:n]) < 1e-12
+        @test maximum(abs, c.cp_inviscid .- l[:CPI][1:n]) < 1e-9
+        @test maximum(abs, c.cp .- l[s.viscous ? :CPV : :CPI][1:n]) < 1e-7
+    end
+end

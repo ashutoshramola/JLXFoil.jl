@@ -92,3 +92,7 @@ C     Not part of XFOIL: sends screen output to a file, so tests stay readable.
       CHARACTER*(*) FNAME
       OPEN(UNIT=6,FILE=FNAME)
       END
+C     Not part of XFOIL: lets the strict tests use the same power function as this library.
+      SUBROUTINE XFPOW(A,B,R)
+      R = A**B
+      END

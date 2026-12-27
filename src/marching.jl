@@ -337,7 +337,7 @@ function march_direct!(sol::Solver{T}) where {T}
                 @debug "MRCHUE: Convergence failed" station=ibl side=is residual=dmax
 
                 # the current unconverged solution might still be reasonable...
-                if dmax > T(0.1)
+                if !(dmax <= T(0.1))      # written this way so that a NaN is extrapolated too, as in XFOIL
                     # the current solution is garbage --> extrapolate values instead
                     if ibl > 3
                         if ibl <= bl.ite[is]
@@ -689,7 +689,7 @@ function march_mixed!(sol::Solver{T}) where {T}
                 @debug "MRCHDU: Convergence failed" station=ibl side=is residual=dmax
 
                 # the current unconverged solution might still be reasonable...
-                if dmax > T(0.1)
+                if !(dmax <= T(0.1))      # written this way so that a NaN is extrapolated too, as in XFOIL
                     # the current solution is garbage --> extrapolate values instead
                     if ibl > 3
                         if ibl <= bl.ite[is]

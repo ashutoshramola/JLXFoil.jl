@@ -22,6 +22,7 @@ include("fortran.jl")
                     @test j[1] ≈ f[1] atol = 1e-3
                     @test j[2] ≈ f[2] atol = 1e-4
                     @test j[3] ≈ f[3] atol = 1e-5
+                    @test j[4] ≈ f[4] atol = 1e-5
                     @test j[5] ≈ f[5] atol = 1e-4
                     @test j[6] ≈ f[6] atol = 1e-3 nans = true
                     @test j[7] ≈ f[7] atol = 1e-3 nans = true
@@ -47,6 +48,10 @@ include("fortran.jl")
         @test single.cl ≈ r.cl atol = 2e-3
     end
 
+    @testset "edge cases" begin
+        include("edge_cases.jl")
+    end
+
     # Needs reference/build (see reference/README.md)
     if FortranRef.available()
         include("routines.jl")
@@ -55,6 +60,19 @@ include("fortran.jl")
             for f in ROUTINE_TESTS
                 f(lib)
             end
+        end
+        include("random.jl")
+        @testset "random cases against the Fortran" begin
+            n = compare_random(lib, 1:60)
+            @info "random cases" n
+            @test n.converged > 100
+            @test n.number_differs == 0
+            @test n.recovered == n.nan      # a NaN does not spread to the next point
+            @test isfinite(n.worst_later)
+            @test n.flag_differs <= 2       # rounding decides a few borderline points
+        end
+        @testset "public results against the Fortran" begin
+            test_public(lib)
         end
     else
         @info "Fortran library not built: skipping the routine-by-routine comparison"
