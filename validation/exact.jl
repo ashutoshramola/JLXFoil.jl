@@ -23,7 +23,7 @@ radius(k) = abs(1 - k.center)
 circle(k, t) = k.center + radius(k) * cis(t + angle(1 - k.center))      # t = 0 is the trailing edge
 map_point(k, ζ) = (a = (ζ + 1)^k.n; b = (ζ - 1)^k.n; k.scale * (k.n * (a + b) / (a - b) - k.origin))
 airfoil_point(k, t) = t in (0, 2π) ? complex(k.scale * (k.n - k.origin)) : map_point(k, circle(k, t))
-map_slope(k, ζ) = 4 * k.scale * k.n^2 * (ζ^2 - 1)^(k.n - 1) / ((ζ + 1)^k.n - (ζ - 1)^k.n)^2
+map_slope(k, ζ) = 4 * k.scale * k.n^2 * (ζ + 1)^(k.n - 1) * (ζ - 1)^(k.n - 1) / ((ζ + 1)^k.n - (ζ - 1)^k.n)^2
 
 circulation(k, α) = 4π * radius(k) * sin(α - angle(1 - k.center))
 exact_lift(k, α) = 2 * circulation(k, α) * k.scale

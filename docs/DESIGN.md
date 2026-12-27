@@ -69,7 +69,9 @@ What was changed on purpose:
 - A point that does not converge is tried once more without the old boundary layer.
 - At a given lift the wake follows the angle. XFOIL keeps the wake of the flow without friction, so that its answer differs slightly from the one at the
   same angle.
-- If the Mach number depends on the lift, a point only counts as converged if the two fit together.
+- If the Mach or Reynolds number depends on the lift, a point only counts as converged if they fit together. XFOIL goes on with a limit value if there
+  is too little lift.
+- A given lift only counts as reached if the solution has it.
 - Improvements of the shape tools are listed in [PARITY.md](PARITY.md).
 
 ## Tests and validation

@@ -11,6 +11,8 @@ using XFoil: Spline, SVector, curvature, derivative, derivative2, linearize, new
     t = range(0, 2π; length = 61)
     circle = Spline(collect(t), 3 .* cis.(t))
     @test all(a -> isapprox(abs(circle(a)), 3; atol = 1e-5) && isapprox(curvature(circle, a), 1 / 3; rtol = 1e-2), 0.5:0.37:5.5)
+    rising(values) = XFoil.never_falls(Spline([0.0, 0.3, 1.0], values, XFoil.steady_slopes([0.0, 0.3, 1.0], values)))
+    @test rising([0.0, 0.3, 1.0]) && rising([0.0, 0.1, 1.0]) && !rising([0.0, 0.05769, 1.0])    # the last one falls by less than 1e-6
     corner = Spline([0.0, 1, 1, 2], [0.0, 1, 1, 0])     # a doubled point
     @test corner(0.5) ≈ 0.5 && corner(1.5) ≈ 0.5
 end
@@ -23,6 +25,16 @@ end
     @test all(isnan, XFoil.solve_small(XFoil.SMatrix{4,4}(ones(4, 4)), SVector(1.0, 2, 3, 4)))      # no solution
     @test newton(x -> x^2 - 2, 1.0; tol = 1e-12) ≈ sqrt(2)
     @test newton(x -> x^2 + 1, 0.0; tol = 1e-12) === nothing
+    @test newton(x -> sqrt(x) + 1, 0.0; tol = 1e-6) === nothing     # an infinite slope
+    @test newton(x -> x^2, 0.0; tol = 1e-6) == 0
+
+    # the place of transition where Newton's method gets lost
+    fast = XFoil.Conditions(Settings{Float64}(; reynolds = 1e8), 0.5)
+    laminar(n, h, x) = XFoil.station(XFoil.Laminar(), fast, n, 5e-6, h * 5e-6, 1.0, x)
+    a, b = laminar(0.0, 2.4, 0.10), laminar(0.03, 3.0, 0.14)
+    n, happens, place = XFoil.amplify(fast, a, b, 1.0)
+    @test happens && abs(XFoil.amplification_balance(fast, a, b, 1.0, n)[1]) < 1e-9
+    @test XFoil.transition_place(XFoil.Transitions(a, n, 1.0, place), fast, b) ≈ place
 
     # the equations of the boundary layer in all kinds of flow
     flow = XFoil.Conditions(Settings{Float64}(; reynolds = 1e6, mach = 0.4), 0.4, 1e6)

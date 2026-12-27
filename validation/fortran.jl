@@ -6,9 +6,11 @@ using .FortranRef: call, push_settings!
 "What is compared at every point."
 const QUANTITIES = (:alpha, :cl, :cd, :cd_pressure, :cm, :xtr_top, :xtr_bottom)
 
-function fortran_setup!(l, foil, settings)
+"Airfoil and settings for the Fortran. With `exact` it leaves nothing out of its equations, which it otherwise does to save time."
+function fortran_setup!(l, foil, settings; exact = true)
     call(l, :INIT)
     push_settings!(l, settings)
+    exact && (l[:VACCEL] = 0.0)
     if foil isa Integer
         call(l, :NACA, foil)
     else
@@ -64,20 +66,27 @@ function julia_point!(sol, kind, value; iterations = 25, extra = 0)
     return r
 end
 
-"Differences between two results in all quantities, `nothing` if one did not converge."
+"""
+Differences between two results in all quantities, `nothing` if one did not converge. What is missing in only one of them, or is not a
+number, gives `NaN`, which is not within any limit. Only inviscid flow has no transition.
+"""
 function difference(f, j)
     f.converged && j.converged || return nothing
-    return NamedTuple{QUANTITIES}(map(q -> isequal(f[q], getproperty(j, q)) ? 0.0 : abs(f[q] - getproperty(j, q)), QUANTITIES))
+    return NamedTuple{QUANTITIES}(map(QUANTITIES) do q
+        x, y = f[q], getproperty(j, q)
+        q in (:xtr_top, :xtr_bottom) && isnan(x) && isnan(y) ? 0.0 : abs(x - y)
+    end)
 end
+within(difference, limits) = all(q -> difference[q] <= limits[q], QUANTITIES)
 
 # ---- Whole polars ----
 
 """
 A polar with the Fortran, point after point like XFOIL's commands `ASEQ` and `CSEQ`, which stop after four failures in a row.
 """
-function fortran_polar(l, foil, kw, (kind, values); extra = 0)
+function fortran_polar(l, foil, kw, (kind, values); extra = 0, exact = true)
     settings = Settings{Float64}(; kw...)
-    fortran_setup!(l, foil, settings)
+    fortran_setup!(l, foil, settings; exact)
     points, failures = [], 0
     for v in values
         push!(points, fortran_point!(l, kind, v, settings.viscous; extra))
@@ -111,21 +120,16 @@ end
 # ---- Random cases ----
 
 """
-Some flows have several solutions, and where an iteration ends depends on where it began. So if the two programs disagree, start both
-from neighbouring angles, and see whether one of them arrives at the other's result, too.
+Some flows have several solutions, and where an iteration ends depends on where it began. So if the programs disagree, the Fortran starts
+from neighbouring angles, too. If it arrives at the result of XFoil.jl from one of them, that is also a solution of its equations.
 """
-function found_by_both(l, (; foil, settings, fortran, julia), limits)
-    settings, angle = Settings{Float64}(; settings...), julia.alpha
-    agree(a, b) = (d = difference(a, b)) !== nothing && all(q -> d[q] <= limits[q], QUANTITIES)
-    # a given lift is a flow at an angle
-    fortran_setup!(l, foil, settings)
-    return any((-0.1, 0.1, -0.5, 0.5, -1.0, 1.0)) do away
-        sol = Solver(naca_airfoil(foil), settings)
-        julia_point!(sol, :alpha, fortran.alpha + away)
-        agree(fortran, julia_point!(sol, :alpha, fortran.alpha; extra = 8)) && return true
-        fortran_setup!(l, foil, settings)
-        fortran_point!(l, :alpha, angle + away, true)
-        return agree(fortran_point!(l, :alpha, angle, true; extra = 8), julia)
+function fortran_finds(l, (; foil, settings, kind, value, julia), limits)
+    kind === :cl && !(abs(julia.cl - value) <= limits.cl) && return false
+    return any((-0.1, 0.1, -0.25, 0.25, -0.5, 0.5, -1.0, 1.0, -1.5, 1.5, -2.0, 2.0)) do away
+        fortran_setup!(l, foil, Settings{Float64}(; settings...))
+        fortran_point!(l, :alpha, julia.alpha + away, true)
+        d = difference(fortran_point!(l, :alpha, julia.alpha, true; extra = 8), julia)
+        d !== nothing && within(d, limits)
     end
 end
 
@@ -145,6 +149,8 @@ function compare_random(l, cases; extra = 3)
             if !all(isfinite, (f.cl, f.cd))         # the Fortran does not recover from this
                 fortran_setup!(l, foil, settings)
                 f = merge(f, (; converged = false))
+            elseif !XFoil.laws_hold(settings, (; mach = l[:MINF], reynolds = l[:REINF]), f.cl)
+                f = merge(f, (; converged = false))     # the Mach or Reynolds number does not belong to the lift
             end
             j = Logging.with_logger(() -> julia_point!(sol, kind, value; extra), Logging.NullLogger())
             counts[f.converged ? (j.converged ? :both : :fortran) : (j.converged ? :julia : :none)] += 1

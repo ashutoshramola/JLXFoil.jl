@@ -84,6 +84,8 @@ Options go to `Solver` as keywords, for example `mach = 0.3`, `ncrit = 5`, `xtri
 A point that does not converge has `converged == false`. Its numbers are not a solution, although it was tried twice: from
 the boundary layer of the point before, and from scratch. Often it helps to solve a neighbouring angle first, or to go on with `iterate!`.
 
+With `re_type` or `mach_type` 2 the Reynolds or Mach number follows the lift, so points with a negative lift do not converge.
+
 Some flows have several solutions, mostly near stall and at low Reynolds numbers. Which one you get can depend on the point before.
 
 Coefficients assume a chord of 1. For coordinates in other units, use `Solver(unit_chord(foil); ...)`.
@@ -109,10 +111,11 @@ end
 | Wind tunnel, NACA 0012, Re 6e6 (NASA) | drag within 3 % on average up to 12°, lift 7 % higher than measured |
 | Wind tunnel, Eppler 387, Re 6e4 to 3e5 (UIUC) | drag within 4 to 9 % on average |
 | Original XFOIL 6.97, 13 polars | CL within 1e-7, CD within 1e-8; every point that converges there converges here |
-| Original XFOIL 6.97, 1683 random points | CL within 1e-6, CD within 1e-7 where both converge to the same solution |
+| Original XFOIL 6.97, 1683 random points | CL within 1e-6, CD within 2e-7 where both converge to the same solution |
 
-The differences to the measurements are those of the method: XFOIL has them too. Of the random points, which include very difficult ones, 1273 converge in both
-programs, 214 only here and 24 only in XFOIL. In four the flow has several solutions, and the programs arrive at different ones.
+The differences to the measurements are those of the method: XFOIL has them too. Of the random points, which include very difficult ones, 1188 converge in both
+programs, 191 only here, 30 only in XFOIL and 274 in neither. In one of them the flow has two solutions with the same lift, before and after stall, and the
+programs arrive at different ones. `validation/run.jl fortran cases=1:561` repeats this. The report covers the first 60 cases.
 
 XFOIL is normally built in single precision, which changes CL by up to 0.0009 and CD by up to 0.00005 on these polars. The comparison uses a double precision
 build. `Float32` works here too: `naca_airfoil(2412; T = Float32)`.
@@ -123,8 +126,8 @@ Measured on Windows with Julia 1.13 against flang 23 `-O2`, double precision, on
 
 | | |
 |---|---|
-| Viscous polars | 0.45 to 0.96 times the Fortran's time, about 5 to 12 ms per point |
-| Inviscid polar | 2.2 times the Fortran's time, 1 ms per point |
+| Viscous polars | 11 of 12 take 0.4 to 0.9 times the Fortran's time, about 5 to 15 ms per point; one, where a point needs a second attempt, 1.4 times |
+| Inviscid polar | 2.1 times the Fortran's time, 1 ms per point |
 | 8 threads, 16 threads | 3.9 and 5.5 times faster than one |
 | New session | loading 0.6 s, first result 0.3 s, first table 0.6 s |
 

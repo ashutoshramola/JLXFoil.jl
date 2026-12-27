@@ -100,7 +100,8 @@ function node_places(c::Contour{T}, settings) where {T}
     fixed = [1, n]
     if is_sharp(c)
         i_le = findfirst(==(c.s_le), s)
-        middle = fine * ((settings.npanel * i_le) ÷ length(s) - 1) + 1
+        nodes_before = clamp((settings.npanel * i_le) ÷ length(s), 3, settings.npanel - 2)     # up to the nose
+        middle = fine * (nodes_before - 1) + 1
         insert!(fixed, 2, middle)
         place = [first_guess(s[1], c.s_le, middle); reverse(first_guess(s[end], c.s_le, n - middle + 1))[2:end]]
     else

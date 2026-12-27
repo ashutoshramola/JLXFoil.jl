@@ -18,7 +18,7 @@ with_logger(NullLogger()) do
         # the same number of points for both: the Fortran gives up earlier
         kind, values = sweep
         sweep = kind, values[1:length(fortran_polar(lib, foil, kw, sweep))]
-        tf = best(() -> fortran_polar(lib, foil, kw, sweep))
+        tf = best(() -> fortran_polar(lib, foil, kw, sweep; exact = false))
         tj = best(() -> julia_polar(foil, kw, sweep))
         @printf("%-22s %6d %12.1f %12.1f %8.2f\n", name, length(sweep[2]), 1e3tf, 1e3tj, tj / tf)
     end

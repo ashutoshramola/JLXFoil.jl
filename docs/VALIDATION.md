@@ -111,31 +111,31 @@ Largest differences over all points that converge in both programs.
 
 | polar | converged | here | α | CL | CD | CD pressure | Cm | x top | x bottom |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| naca2412_re1e6 | 18 of 19 | 19 | 2e-15 | 4e-08 | 3e-09 | 1e-09 | 1e-08 | 3e-07 | 1e-06 |
+| naca2412_re1e6 | 19 of 19 | 19 | 2e-15 | 4e-08 | 3e-09 | 1e-09 | 1e-08 | 3e-07 | 1e-06 |
 | naca0012_re1e6 | 13 of 13 | 13 | 2e-15 | 5e-08 | 3e-09 | 4e-09 | 2e-08 | 9e-08 | 7e-07 |
 | naca0012_m05 | 6 of 7 | 6 | 9e-16 | 6e-08 | 9e-10 | 3e-10 | 1e-08 | 1e-07 | 2e-07 |
 | naca4415_re3e6 | 11 of 12 | 12 | 2e-15 | 6e-08 | 3e-09 | 2e-09 | 1e-08 | 3e-07 | 3e-07 |
 | naca2412_tripped | 7 of 7 | 7 | 9e-16 | 4e-10 | 5e-12 | 4e-13 | 4e-12 | 7e-11 | 3e-17 |
-| naca23012_cl | 1 of 5 | 4 | 1e-09 | 1e-16 | 2e-12 | 2e-12 | 3e-11 | 4e-11 | 2e-10 |
+| naca23012_cl | 1 of 5 | 4 | 1e-09 | 3e-17 | 2e-12 | 2e-12 | 3e-11 | 4e-11 | 2e-10 |
 | naca2412_fixed_lift | 4 of 4 | 4 | 9e-16 | 9e-08 | 2e-09 | 9e-10 | 3e-08 | 2e-07 | 1e-06 |
-| e387_re2e5 | 12 of 13 | 13 | 9e-16 | 3e-08 | 9e-09 | 8e-09 | 8e-10 | 1e-08 | 2e-10 |
+| e387_re2e5 | 11 of 13 | 13 | 9e-16 | 2e-09 | 2e-10 | 1e-10 | 5e-10 | 8e-09 | 2e-10 |
 | naca2412_cl_type2 | 6 of 6 | 6 | 4e-07 | 1e-16 | 2e-09 | 2e-10 | 1e-08 | 3e-07 | 7e-07 |
 | trip_at_nose | 6 of 7 | 7 | 9e-16 | 5e-08 | 1e-10 | 1e-10 | 1e-08 | 2e-20 | 1e-08 |
-| naca3506_high_re | 4 of 4 | 4 | 1e-08 | 1e-16 | 4e-11 | 2e-11 | 3e-10 | 8e-09 | 6e-09 |
+| naca3506_high_re | 4 of 4 | 4 | 1e-08 | 2e-16 | 4e-11 | 2e-11 | 3e-10 | 8e-09 | 6e-09 |
 | naca3405_low_re | 7 of 7 | 7 | 9e-16 | 1e-08 | 8e-10 | 2e-09 | 7e-09 | 2e-07 | 4e-11 |
 | naca2412_inviscid | 5 of 5 | 5 | 2e-15 | 2e-10 | 0 | 4e-12 | 5e-12 | 0 | 0 |
 
 ### Random airfoils and conditions
 
-60 random cases with three points each: Reynolds numbers from 5e4 to 5e7, Mach numbers up to 0.6, transition, panels, given angle or
-given lift. 142 points converge in both programs, 24 only here, 6 only in the Fortran, 8 in neither.
+Cases 1 to 60, 180 points: Reynolds numbers from 5e4 to 5e7, Mach numbers up to 0.6, transition, panels, given angle or
+given lift. 129 points converge in both programs, 20 only here, 3 only in the Fortran, 28 in neither.
 
 | difference | α | CL | CD | CD pressure | Cm | x top | x bottom |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| median | 0 | 6e-11 | 5e-11 | 1e-11 | 1e-10 | 5e-10 | 2e-10 |
-| 90 % | 8e-09 | 2e-08 | 1e-09 | 8e-10 | 7e-09 | 7e-08 | 2e-07 |
-| 99 % | 2e-07 | 3e-07 | 1e-08 | 1e-08 | 1e-07 | 8e-07 | 1e-06 |
-| largest | 4e-06 | 4e-07 | 2e-08 | 2e-08 | 2e-07 | 1e-06 | 2e-06 |
+| median | 0 | 8e-11 | 7e-11 | 2e-11 | 1e-10 | 7e-10 | 3e-10 |
+| 90 % | 1e-08 | 3e-08 | 2e-09 | 1e-09 | 7e-09 | 8e-08 | 2e-07 |
+| 99 % | 2e-07 | 3e-07 | 1e-08 | 1e-08 | 1e-07 | 1e-06 | 6e-07 |
+| largest | 4e-06 | 4e-07 | 1e-08 | 2e-08 | 2e-07 | 1e-06 | 2e-06 |
 
 ### Shape tools
 

@@ -204,7 +204,7 @@ function solve_point!(sol::Solver{T}, given, cl, ok, iterations) where {T}
     cl = real(force)
     cd = viscous ? profile_drag(sol.layer, flow) : zero(T)
     finite = isfinite(cl) && isfinite(cm) && isfinite(cd)
-    ok = ok && finite && mach_fits(settings, flow, reference_lift(given, cl))
+    ok = ok && finite && has_lift(given, cl) && laws_hold(settings, flow, cl)
 
     cd_pressure, transition = -imag(force), (T(NaN), T(NaN))
     if viscous && finite
@@ -218,18 +218,34 @@ function solve_point!(sol::Solver{T}, given, cl, ok, iterations) where {T}
     return result
 end
 
+"Whether the solution has the lift that was asked for."
+has_lift(::GivenAlpha, cl) = true
+has_lift(given::GivenLift, cl) = abs(cl - given.cl) <= 1e-4 * max(abs(given.cl), 1)
+
 """
-Whether the Mach number belongs to the lift. With `mach_type = 2` the last step can be small although they do not fit, and without
-enough lift no subsonic Mach number does.
+Whether the Mach and Reynolds numbers belong to the lift, if `mach_type` and `re_type` make them depend on it. The solver limits both on
+its way, and without a positive lift the laws have no meaning.
 """
-mach_fits(s::Settings, flow, cl) = s.mach_type != 2 || (abs(mach_at(s, cl) - flow.mach) <= 1e-4 && flow.mach < MAX_MACH)
+function laws_hold(s::Settings, flow, cl)
+    needs_lift(s) || return true
+    cl > 0 || return false
+    mach = s.mach_type == 2 ? s.mach / sqrt(cl) : s.mach
+    reynolds = s.re_type == 1 ? s.reynolds : s.re_type == 2 ? s.reynolds / sqrt(cl) : s.reynolds / cl
+    return abs(mach - flow.mach) <= 1e-4 && (!s.viscous || abs(reynolds - flow.reynolds) <= 1e-3 * reynolds)
+end
+needs_lift(s::Settings) = s.mach_type == 2 && s.mach > 0 || s.viscous && s.re_type != 1
 
 "Warn if the results are doubtful."
 function finish!(sol::Solver, result)
     (; result, flow, speeds, inviscid) = sol.point
     surface = 1:length(sol.panels)
     reliable(q) = all(i -> is_valid_speed(flow.mach, q[i]), surface)
-    alpha, mach = result.alpha, flow.mach
+    alpha, mach, cl = result.alpha, flow.mach, result.cl
+    if !all(isfinite, speeds)
+        return result       # there is no solution to warn about
+    elseif needs_lift(sol.settings) && !laws_hold(sol.settings, flow, cl)
+        @warn "The Mach or Reynolds number is to follow the lift, which is not possible here: there is too little lift." alpha cl maxlog = 5
+    end
     if !reliable(speeds)
         @warn "The local flow is too fast for the compressibility correction, so pressures and forces are not reliable." alpha mach maxlog = 5
     elseif !reliable(inviscid)

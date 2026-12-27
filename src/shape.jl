@@ -215,8 +215,6 @@ function unstretch(f::Spline{T}, x::Real, name) where {T}
     end
     old, new = [low, from, high], [low, to, high]
     stretch = Spline(old, new, steady_slopes(old, new))
-    if !issorted(stretch.(range(low, high; length = 200)))
-        throw(ArgumentError("x_$name is $x, too far from the present peak at $(round(from; digits = 4))"))
-    end
+    never_falls(stretch) || throw(ArgumentError("x_$name is $x, too far from the present peak at $(round(from; digits = 4))"))
     return x -> bisect(t -> stretch(t) < x, low, high)
 end

@@ -75,7 +75,7 @@ function measurements(io)
     table(io, ("α", "CL", "lowest Cp measured", "computed at the same places", "rms difference behind 2 % chord"),
           [(Int(g.alpha), f(g.result.cl, 3), f(minimum(q -> q.cp, g.points), 2), f(minimum(q -> q.computed, g.points), 2), f(rms(behind(g)), 3)) for g in curves])
     println(io, "The measured values were digitised from a photocopy, and close to the nose the pressure changes too quickly for that.\n")
-    @test all(g -> rms(behind(g)) < 0.15, curves)
+    @test all(g -> g.result.converged && rms(behind(g)) < 0.15, curves)
 
     println(io, "### Eppler 387 with laminar separation bubbles (UIUC Low-Speed Airfoil Tests, volume 1)\n\nAngles from -3° to 7°. Points that do not converge are left out.\n")
     lines = []
@@ -84,11 +84,14 @@ function measurements(io)
         push!(lines, (Int(s.reynolds), "$(length(good)) of $(length(s.points))", f(rms([p.result.cl - p.cl for p in good]), 3),
                       f(sum(p -> p.cd, good) / length(good), 4), f(sum(p -> p.result.cd, good) / length(good), 4), @sprintf("%.1f %%", 100rms([p.result.cd / p.cd - 1 for p in good]))))
         @test length(good) >= length(s.points) - 1
-        @test rms([p.result.cd / p.cd - 1 for p in good]) < 0.15
+        @test rms([p.result.cd / p.cd - 1 for p in good]) < 0.1
+        @test rms([p.result.cl - p.cl for p in good]) < 0.12
     end
     table(io, ("Re", "points", "rms difference of CL", "mean CD measured", "mean CD", "rms difference of CD"), lines)
 end
 
+# The limits for the random cases are wider, because some of them settle very slowly.
+const POLAR_LIMITS = (alpha = 2e-6, cl = 2e-7, cd = 2e-8, cd_pressure = 2e-8, cm = 1e-7, xtr_top = 5e-6, xtr_bottom = 5e-6)
 const LIMITS = (alpha = 2e-5, cl = 2e-6, cd = 5e-7, cd_pressure = 5e-7, cm = 2e-6, xtr_top = 5e-5, xtr_bottom = 5e-5)
 
 function fortran(io; cases = 1:60)
@@ -99,11 +102,11 @@ function fortran(io; cases = 1:60)
         theirs = stored[name]
         ours = with_logger(() -> julia_polar(foil, kw, sweep; extra = 3), NullLogger())[1:length(theirs)]
         both = filter(!isnothing, difference.(theirs, ours))
-        worst = map(q -> maximum(d -> d[q], both), QUANTITIES)
-        push!(lines, (name, "$(count(p -> p.converged, theirs)) of $(length(theirs))", count(p -> p.converged, ours), sci.(worst)...))
+        worst = NamedTuple{QUANTITIES}(map(q -> maximum(d -> d[q], both), QUANTITIES))
+        push!(lines, (name, "$(count(p -> p.converged, theirs)) of $(length(theirs))", count(p -> p.converged, ours), map(sci, values(worst))...))
         @testset "$name" begin
-            @test all(worst .<= Tuple(LIMITS))
-            @test count(p -> p.converged, ours) >= count(p -> p.converged, theirs)
+            @test within(worst, POLAR_LIMITS)
+            @test all(((f, j),) -> j.converged || !f.converged, zip(theirs, ours))      # every point, not only as many
         end
     end
     names = ("α", "CL", "CD", "CD pressure", "Cm", "x top", "x bottom")
@@ -111,13 +114,13 @@ function fortran(io; cases = 1:60)
 
     FortranRef.available() || return println(io, "The other comparisons need the Fortran library (`reference/build.jl`).\n")
     l = FortranRef.load("dp")
-    l[:VACCEL] = 0.0        # solve the equations exactly
     pairs, counts = with_logger(() -> compare_random(l, cases), NullLogger())
-    differs(p) = any(q -> p.difference[q] > LIMITS[q], QUANTITIES)
-    different, pairs = filter(differs, pairs), filter(!differs, pairs)
-    explained = with_logger(() -> filter(p -> found_by_both(l, p, LIMITS), different), NullLogger())
-    println(io, "### Random airfoils and conditions\n\n$(length(cases)) random cases with three points each: Reynolds numbers from 5e4 to 5e7, Mach numbers up to 0.6, transition, panels, given angle or\ngiven lift. $(counts[:both]) points converge in both programs, $(counts[:julia]) only here, $(counts[:fortran]) only in the Fortran, $(counts[:none]) in neither.\n")
-    isempty(different) || println(io, "$(length(different)) of the points that converge in both have different results. In $(length(explained)) of them the flow has several solutions, or settles very\nslowly: from a neighbouring angle one of the programs arrives at the other's result. They are not part of this table.\n")
+    agree(p) = within(p.difference, LIMITS)
+    different, pairs = filter(!agree, pairs), filter(agree, pairs)
+    explained = with_logger(() -> filter(p -> fortran_finds(l, p, LIMITS), different), NullLogger())
+    println(io, "### Random airfoils and conditions\n\nCases $(first(cases)) to $(last(cases)), $(3length(cases)) points: Reynolds numbers from 5e4 to 5e7, Mach numbers up to 0.6, transition, panels, given angle or\ngiven lift. $(counts[:both]) points converge in both programs, $(counts[:julia]) only here, $(counts[:fortran]) only in the Fortran, $(counts[:none]) in neither.\n")
+    isempty(different) || println(io, "$(length(different)) of the points that converge in both have different results, and are not part of the table. In $(length(explained)) of them the Fortran arrives\nat the result of XFoil.jl, too, if it comes from a neighbouring angle: the flow has several solutions, or settles very slowly.\n")
+    isempty(different) || table(io, ("case", "airfoil", "α Fortran", "α", "CL Fortran", "CL", "CD Fortran", "CD"), [(p.case, "NACA $(p.foil)", f(p.fortran.alpha, 3), f(p.julia.alpha, 3), f(p.fortran.cl, 4), f(p.julia.cl, 4), f(p.fortran.cd, 5), f(p.julia.cd, 5)) for p in different])
     of(q, part) = sort([p.difference[q] for p in pairs])[ceil(Int, part * length(pairs))]
     table(io, ("difference", names...), [(name, (sci(of(q, part)) for q in QUANTITIES)...) for (name, part) in (("median", 0.5), ("90 %", 0.9), ("99 %", 0.99), ("largest", 1.0))])
     @test counts[:julia] >= counts[:fortran]

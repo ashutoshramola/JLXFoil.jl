@@ -24,7 +24,7 @@ Base.@kwdef mutable struct Settings{T<:Real}
     re_type::Int = 1                        # 1: fixed, 2: ~ 1/sqrt(CL), 3: ~ 1/CL
     mach_type::Int = 1                      # 1: fixed, 2: ~ 1/sqrt(CL), 3: fixed
     ncrit::T = 9.0                          # amplification exponent at which the flow becomes turbulent
-    xtrip::NTuple{2,T} = (1.0, 1.0)         # forced transition x/c, top and bottom
+    xtrip::NTuple{2,T} = (1.0, 1.0)         # forced transition x/c, top and bottom (not before the first nodes)
     amplification_model::Int = 0            # 0: envelope method, 1: modified for separated profiles
     wake_length::T = 1.0                    # wake length in chords
     xref::T = 0.25                          # moment reference point

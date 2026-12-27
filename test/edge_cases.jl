@@ -64,6 +64,16 @@ end
     @test_throws ArgumentError Solver(close)
     @test_throws ArgumentError unit_chord(close)
     @test Airfoil("integers", [1, 0, 0, 1], [0, 1, -1, 0]).x isa Vector{Float64}
+    # a sharp nose with nearly all points on one side of it
+    behind = range(0.0, 1.0; length = 50)
+    uneven = Airfoil("", [1.0; 0.5; 0.0; behind], [0.0; 0.1; 0.0; -0.4 .* behind .* (1 .- behind)])
+    @test all(npanel -> issorted(Solver(uneven; npanel).panels.outline.curve.s), (10, 20))
+    # a wake of any length has different nodes
+    for wake_length in (1e-6, 1e-3, 0.05, 3)
+        places = XFoil.wake_places(viscous(; wake_length).panels, wake_length)
+        @test last(places) ≈ wake_length rtol = 1e-2
+        @test all(>(0), diff(places))
+    end
     for npanel in (10, 11, 15, 20, 33)      # coarse, but no crash
         @test solve_alpha!(viscous(; npanel), 2) isa Result
     end
@@ -123,6 +133,13 @@ end
     @test ra.cl == rb.cl && ra.reynolds == rb.reynolds
     @test_logs (:warn, r"pressures and forces") match_mode = :any solve_alpha!(Solver(FOIL; mach = 0.6), 12)
     @test_logs (:warn, r"cp_inviscid") match_mode = :any polar!(viscous(; mach = 0.6), 0:12)
+    # close to a pole of the compressibility correction a tiny step in angle changes the lift completely
+    @test !solve_cl!(Solver(FOIL; mach = 0.6), 2.35).converged
+    # laws that need a positive lift
+    @test !solve_alpha!(Solver(naca_airfoil(12); mach = 0.0005, mach_type = 2), -2).converged
+    @test !solve_alpha!(viscous(; re_type = 2), -4).converged
+    @test_logs (:warn, r"too little lift") match_mode = :any solve_alpha!(viscous(; re_type = 3), -4)
+    @test_logs solve_cl!(Solver(FOIL), 10)      # no solution, so nothing to say about its speeds
     # the Mach number must belong to the lift
     @test !solve_alpha!(Solver(FOIL; mach = 0.3, mach_type = 2), -2).converged
     r = solve_alpha!(Solver(FOIL; mach = 0.3, mach_type = 2), 4)

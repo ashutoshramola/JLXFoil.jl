@@ -201,18 +201,29 @@ Solve for the amplification exponent at `b`, starting from the laminar station `
 the two the flow becomes turbulent.
 """
 function amplify(flow, a, b, trip)
+    n = solve_amplification(flow, a, b, trip)
+    return n, n >= flow.ncrit || trip <= b.x, amplification_balance(flow, a, b, trip, n)[2]
+end
+
+"Newton's method for `amplification_balance`. If it gets lost, the solution is found by halving an interval that holds it."
+function solve_amplification(flow, a, b, trip)
     T = typeof(a.shear)
-    dx = b.x - a.x
-    n = a.shear + amplification(flow, a, b) * dx
+    balance(n) = amplification_balance(flow, a, b, trip, n)
+    n = start = a.shear + amplification(flow, a, b) * (b.x - a.x)
     for _ in 1:30
-        (missing_part, place), (slope, place_slope) = linearize(n -> amplification_balance(flow, a, b, trip, n), n)
+        (missing_part, place), (slope, place_slope) = linearize(balance, n)
         step = -missing_part / slope
         limit = min(T(0.05) / max(abs(place_slope * step), T(0.05)), 1 / max(abs(step), 1))
         next = n + limit * step
         # do not jump over the point where transition begins
         n = (n - flow.ncrit) * (next - flow.ncrit) < 0 ? flow.ncrit : next
-        abs(step) < T(1e-7) && break
+        abs(step) < T(1e-7) && return n
     end
-    place = amplification_balance(flow, a, b, trip, n)[2]
-    return n, n >= flow.ncrit || trip <= b.x, place
+    abs(balance(n)[1]) <= sqrt(eps(T)) * max(n, 1) && return n      # as good as rounding allows
+    high = max(start, flow.ncrit) + 1
+    for _ in 1:100
+        balance(high)[1] >= 0 && return bisect(n -> balance(n)[1] < 0, a.shear, high)
+        high *= 2
+    end
+    return n
 end

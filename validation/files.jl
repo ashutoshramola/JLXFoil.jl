@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Files in XFOIL's formats, written by both programs.
 
-"Whether two lines have the same columns, and numbers that agree up to rounding."
+"Whether two lines have the same columns, and numbers that differ by one unit of the last digit at most."
 function same_line(ours, theirs)
     a, b = split(ours), split(theirs)
     length(ours) == length(theirs) && length(a) == length(b) || return false
     return all(zip(a, b)) do (p, q)
+        p == q && return true
         x, y = tryparse(Float64, p), tryparse(Float64, q)
-        (x === nothing || y === nothing) && return p == q
-        decimals = something(findfirst(==('.'), reverse(p)), 1) - 1
-        abs(x - y) <= 2.1 * exp10(-decimals) || isapprox(x, y; rtol = 1e-4)
+        x === nothing || y === nothing || !occursin('.', p) ? false : abs(x - y) <= 1.01 * max(last_digit(p), last_digit(q))
     end
+end
+
+"The value of one unit in the last digit of a printed number."
+function last_digit(number)
+    digits, exponent = match(r"\.(\d*)(?:[ED]([-+]?\d+))?$", number)
+    return exp10(something(tryparse(Int, something(exponent, "0")), 0) - length(digits))
 end
 
 "Compares all kinds of files. Returns the number of lines compared."

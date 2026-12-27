@@ -6,7 +6,6 @@ include("../validation/fortran_library.jl")
 include("../validation/cases.jl")
 include("../validation/fortran.jl")
 lib = FortranRef.load("dp")
-lib[:VACCEL] = 0.0      # solve the equations exactly
 open(STORED, "w") do io
     println(io, "# XFOIL 6.97 (RobotLocomotion/xfoil d11a154), double precision, iterated beyond its own tolerance. Written by reference/golden.jl")
     println(io, "# case ", join(QUANTITIES, " "), " converged")

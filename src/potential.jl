@@ -62,7 +62,9 @@ second matrix is `nothing`.
 """
 function influence(rule::R, points, nodes::Vector{Complex{T}}, jump; gap = nothing, sources = true) where {R,T}
     n = length(nodes)
-    vortices, at_nodes, between = (zeros(Complex{T}, n, length(points)) for _ in 1:3)
+    vortices = zeros(Complex{T}, n, length(points))
+    at_nodes, between = (zeros(Complex{T}, sources ? size(vortices) : (0, 0)) for _ in 1:2)
+    has_gap = gap !== nothing && abs(nodes[1] - nodes[n]) >= T(1e-5) * sum(abs, diff(nodes))
     for (k, z) in enumerate(points)
         for j in 1:n-1
             panel = nodes[j+1] - nodes[j]
@@ -86,7 +88,7 @@ function influence(rule::R, points, nodes::Vector{Complex{T}}, jump; gap = nothi
             between[j, k] += first * turn
             at_nodes[j+1, k] += last * turn
         end
-        if gap !== nothing && abs(nodes[1] - nodes[n]) >= T(1e-5) * sum(abs, diff(nodes))
+        if has_gap
             direction = (nodes[1] - nodes[n]) / abs(nodes[1] - nodes[n])
             p, q = (z - nodes[n]) * conj(direction), (z - nodes[1]) * conj(direction)
             total = sum(rule(p, q, cut_log(p, jump), cut_log(q, jump))) * turned(rule, direction) / 2T(π)
@@ -223,13 +225,14 @@ end
 
 """
 Distances of the wake's nodes from the trailing edge. The first step is as long as the airfoil's last panels, and each
-following one is longer by the same factor.
+following one is longer by the same factor. If the wake is too short for that, all steps are equal.
 """
 function wake_places(panels::Panels{T}, wake_length) where {T}
     (; s) = panels.outline.curve
     steps = length(panels) ÷ 8 + 1
-    first_step = (s[2] - s[1] + s[end] - s[end-1]) / 2
-    total = wake_length * chord(panels) / first_step
-    growth = bisect(r -> sum(k -> r^k, 0:steps-1) < total, zero(T), 1 + max(total, one(T))^(one(T) / (steps - 1)))
+    len = wake_length * chord(panels)
+    first_step = min((s[2] - s[1] + s[end] - s[end-1]) / 2, len / steps)
+    total = len / first_step
+    growth = bisect(r -> sum(k -> r^k, 0:steps-1) < total, one(T), 1 + total^(one(T) / (steps - 1)))
     return first_step .* [zero(T); cumsum(growth .^ (0:steps-1))]
 end

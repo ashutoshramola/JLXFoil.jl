@@ -67,14 +67,14 @@ end
 """
     newton(f, x; tol, limit = Inf, accept = 0, iterations = 50)
 
-Solve `f(x) = 0` with Newton's method. The result is accepted if a step is smaller than `tol` or a value smaller
+Solve `f(x) = 0` with Newton's method. The result is accepted if a step is smaller than `tol` or a value not larger
 than `accept`. No step is longer than `limit`. Returns `nothing` on failure.
 """
 function newton(f, x; tol, limit = oftype(x, Inf), accept = zero(x), iterations = 50)
     for _ in 1:iterations
         y, slope = linearize(f, x)
-        abs(y) < accept && return x
-        (iszero(slope) || !isfinite(y)) && return nothing
+        abs(y) <= accept && return x
+        (iszero(slope) || !isfinite(slope) || !isfinite(y)) && return nothing
         step = clamp(-y / slope, -limit, limit)
         x += step
         abs(step) < tol && return x
@@ -121,9 +121,7 @@ function smooth_slopes(s, values)
     return matrix \ [2rise[1] / h[1]; middle; 2rise[n] / h[n]]
 end
 
-"""
-Slopes that never let the curve swing beyond its points: the mean of the neighbouring intervals' slopes.
-"""
+"Slopes that let the curve swing little between its points: the mean of the neighbouring intervals' slopes."
 function steady_slopes(s, values)
     k = diff(values) ./ diff(s)
     return [k[1]; (k[1:end-1] .+ k[2:end]) ./ 2; k[end]]
@@ -150,6 +148,15 @@ end
 function derivative2(f::Spline, s::Real)
     _, h, t, _, a, b = piece(f, s)
     return ((6t - 4) * a + (6t - 2) * b) / h^2
+end
+
+"Whether a curve never falls. In each interval its slope is a parabola, which is smallest at one of the ends or at its vertex."
+function never_falls(f::Spline)
+    return all(1:length(f.s)-1) do i
+        _, h, _, _, a, b = piece(f, f.s[i])
+        vertex = iszero(a + b) ? zero(a) : clamp((2a + b) / (3 * (a + b)), 0, 1)
+        all(t -> derivative(f, f.s[i] + t * h) >= 0, (0, vertex, 1))
+    end
 end
 
 "Length of the parameter range."
