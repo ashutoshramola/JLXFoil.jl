@@ -10,7 +10,7 @@
 XFOIL in Julia: the methods of Mark Drela's program for analysing subsonic airfoils, written anew. It computes lift, drag,
 pitching moment, transition and pressure distributions for viscous or inviscid flow. No Fortran is needed.
 
-Needs Julia 1.13 or newer. Tested on Windows and Linux. To install it:
+Needs Julia 1.13 or newer. Tested on Windows, Linux and macOS. To install it:
 
 ```julia
 using Pkg
