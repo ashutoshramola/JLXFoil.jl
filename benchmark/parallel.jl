@@ -2,7 +2,8 @@
 # How whole sweeps scale: with the number of panels, and with threads. Fortran XFOIL keeps everything in
 # COMMON blocks, so one process can only do one airfoil at a time. Here every Solver is independent.
 # usage: julia -t auto --project=. benchmark/parallel.jl
-using XFoil, Printf
+using XFoil, LinearAlgebra, Printf
+BLAS.set_num_threads(1)
 sweep(foil; kw...) = polar!(Solver(foil; reynolds = 1e6, kw...), 0:0.5:8)
 best(f, n = 3) = (f(); minimum(@elapsed(f()) for _ in 1:n))
 

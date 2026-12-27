@@ -111,6 +111,25 @@ end
 # ---- Random cases ----
 
 """
+Some flows have several solutions, and where an iteration ends depends on where it began. So if the two programs disagree, start both
+from neighbouring angles, and see whether one of them arrives at the other's result, too.
+"""
+function found_by_both(l, (; foil, settings, fortran, julia), limits)
+    settings, angle = Settings{Float64}(; settings...), julia.alpha
+    agree(a, b) = (d = difference(a, b)) !== nothing && all(q -> d[q] <= limits[q], QUANTITIES)
+    # a given lift is a flow at an angle
+    fortran_setup!(l, foil, settings)
+    return any((-0.1, 0.1, -0.5, 0.5, -1.0, 1.0)) do away
+        sol = Solver(naca_airfoil(foil), settings)
+        julia_point!(sol, :alpha, fortran.alpha + away)
+        agree(fortran, julia_point!(sol, :alpha, fortran.alpha; extra = 8)) && return true
+        fortran_setup!(l, foil, settings)
+        fortran_point!(l, :alpha, angle + away, true)
+        return agree(fortran_point!(l, :alpha, angle, true; extra = 8), julia)
+    end
+end
+
+"""
 Run random cases with both programs. Returns the converged pairs with their differences, and how many points converged in
 both programs, in the Fortran only, in Julia only and in neither.
 """

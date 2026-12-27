@@ -19,6 +19,8 @@ end
     @test all(linearize(x -> x^3, 2.0) .≈ (8, 12))
     value, jacobian = linearize(((x, y),) -> SVector(x * y, x + sin(y)), SVector(2.0, 0.5))
     @test value ≈ [1, 2 + sin(0.5)] && jacobian ≈ [0.5 2; 1 cos(0.5)]
+    @test XFoil.solve_small(XFoil.SMatrix{2,2}(2.0, 0, 0, 4), SVector(1.0, 2)) == [0.5, 0.5]
+    @test all(isnan, XFoil.solve_small(XFoil.SMatrix{4,4}(ones(4, 4)), SVector(1.0, 2, 3, 4)))      # no solution
     @test newton(x -> x^2 - 2, 1.0; tol = 1e-12) ≈ sqrt(2)
     @test newton(x -> x^2 + 1, 0.0; tol = 1e-12) === nothing
 

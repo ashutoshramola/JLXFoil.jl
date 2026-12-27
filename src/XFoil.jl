@@ -5,10 +5,10 @@ XFoil: subsonic airfoil analysis in Julia, with the methods of Mark Drela's XFOI
 module XFoil
 
 using ForwardDiff: Dual, Partials, partials, value
-using LinearAlgebra: LU, Bidiagonal, Tridiagonal, dot, ldiv!, lu, lu!
+using LinearAlgebra: LU, Bidiagonal, Tridiagonal, diag, dot, ldiv!, lu, lu!
 using PrettyTables: @crayon_str, TextHighlighter, TextTableFormat, pretty_table, text_table_borders__unicode_rounded
 using Printf: Printf, @sprintf
-using StaticArrays: StaticArrays, FieldVector, SMatrix, SOneTo, SVector, Size, StaticVector, similar_type
+using StaticArrays: StaticArrays, FieldVector, SMatrix, SOneTo, SVector, Size, StaticMatrix, StaticVector, similar_type
 import Tables
 
 include("numerics.jl")

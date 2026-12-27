@@ -58,6 +58,12 @@ macro anyprecision(definition)
     return esc(definition)
 end
 
+"Solve a few linear equations. If they have no solution, the result is not a number, instead of an error."
+function solve_small(matrix::StaticMatrix, right)
+    factors = lu(matrix; check = false)
+    return any(iszero, diag(factors.U)) ? right * eltype(right)(NaN) : factors \ right
+end
+
 """
     newton(f, x; tol, limit = Inf, accept = 0, iterations = 50)
 

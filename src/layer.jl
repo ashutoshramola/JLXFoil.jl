@@ -219,7 +219,7 @@ function prescribe(rule::NearPresent{T}, link::Union{Transitions,Continues}, k, 
     k == 1 && (rule = NearPresent(y[4], isnan(rule.hk) || is_turbulent(link) ? y[5] : rule.hk, zero(T)))
     (; u, hk) = rule
     if k <= 15
-        answer = [slopes[SOneTo(3), :]; slopes[5, :]'] \ SVector{4,T}(0, 0, 0, 1)      # to a change of hk by 1
+        answer = solve_small([slopes[SOneTo(3), :]; slopes[5, :]'], SVector{4,T}(0, 0, 0, 1))      # to a change of hk by 1
         new = 1000 * answer[4] * hk / u
         rule = NearPresent(u, hk, k <= 5 ? new : mean(rule.weight, new))
     end
@@ -227,7 +227,7 @@ function prescribe(rule::NearPresent{T}, link::Union{Transitions,Continues}, k, 
     return rule, slopes[5, :] * hk + slopes[4, :] * (weight / u), hk * (y[5] - hk) + weight * (y[4] / u - 1)
 end
 
-newton_step(y, slopes, row, miss) = -([slopes[SOneTo(3), :]; row'] \ SVector(y[1], y[2], y[3], miss))
+newton_step(y, slopes, row, miss) = -solve_small([slopes[SOneTo(3), :]; row'], SVector(y[1], y[2], y[3], miss))
 
 "The largest relative change of a state."
 function largest_change(rule, link, q, step)

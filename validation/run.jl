@@ -112,14 +112,19 @@ function fortran(io; cases = 1:60)
     FortranRef.available() || return println(io, "The other comparisons need the Fortran library (`reference/build.jl`).\n")
     l = FortranRef.load("dp")
     l[:VACCEL] = 0.0        # solve the equations exactly
-    pairs, counts = compare_random(l, cases)
+    pairs, counts = with_logger(() -> compare_random(l, cases), NullLogger())
+    differs(p) = any(q -> p.difference[q] > LIMITS[q], QUANTITIES)
+    different, pairs = filter(differs, pairs), filter(!differs, pairs)
+    explained = with_logger(() -> filter(p -> found_by_both(l, p, LIMITS), different), NullLogger())
     println(io, "### Random airfoils and conditions\n\n$(length(cases)) random cases with three points each: Reynolds numbers from 5e4 to 5e7, Mach numbers up to 0.6, transition, panels, given angle or\ngiven lift. $(counts[:both]) points converge in both programs, $(counts[:julia]) only here, $(counts[:fortran]) only in the Fortran, $(counts[:none]) in neither.\n")
+    isempty(different) || println(io, "$(length(different)) of the points that converge in both have different results. In $(length(explained)) of them the flow has several solutions, or settles very\nslowly: from a neighbouring angle one of the programs arrives at the other's result. They are not part of this table.\n")
     of(q, part) = sort([p.difference[q] for p in pairs])[ceil(Int, part * length(pairs))]
     table(io, ("difference", names...), [(name, (sci(of(q, part)) for q in QUANTITIES)...) for (name, part) in (("median", 0.5), ("90 %", 0.9), ("99 %", 0.99), ("largest", 1.0))])
     @test counts[:julia] >= counts[:fortran]
     @testset "random cases" begin
-        for p in pairs
-            @test all(q -> p.difference[q] <= LIMITS[q], QUANTITIES) || (println("case $(p.case) NACA $(p.foil) $(p.kind) $(p.value): ", p.difference); false)
+        @test length(pairs) > length(cases)
+        for p in different
+            @test p in explained || (println("case $(p.case) NACA $(p.foil) $(p.kind) $(p.value): ", p.difference); false)
         end
     end
 
