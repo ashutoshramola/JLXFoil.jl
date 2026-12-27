@@ -1,0 +1,346 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+"""
+Results of one operating point. `converged` is false if the solution was not found within the iteration limit; the
+other values are then not usable.
+
+- `alpha`: angle of attack, degrees
+- `cl`, `cd`, `cm`: lift, drag and moment coefficient (`cd` is 0 without viscosity)
+- `cd_pressure`: the part of the drag that is not friction. In inviscid flow the integrated pressure drag, which
+  would be 0 without numerical errors
+- `xtr_top`, `xtr_bottom`: x/c where the flow becomes turbulent, `NaN` in inviscid flow
+- `mach`, `reynolds`: actual values, which can depend on the lift
+- `iterations`: number of iterations of the last attempt
+"""
+struct Result{T<:Real}
+    alpha::T
+    cl::T
+    cd::T
+    cd_pressure::T
+    cm::T
+    xtr_top::T
+    xtr_bottom::T
+    mach::T
+    reynolds::T
+    converged::Bool
+    iterations::Int
+end
+
+function Base.show(io::IO, r::Result)
+    f(x, d) = string(round(x; digits = d))
+    print(io, "alpha ", f(r.alpha, 3), "°  CL ", f(r.cl, 4), "  CD ", f(r.cd, 5), "  Cm ", f(r.cm, 4))
+    isnan(r.xtr_top) || print(io, "  xtr ", f(r.xtr_top, 3), "/", f(r.xtr_bottom, 3))
+    r.converged || print(io, "  NOT CONVERGED")
+end
+
+"The last point that was solved: what was given, the flow it led to, the speeds at all nodes, with and without a boundary layer, and the layer."
+struct Point{T<:Real,G}
+    given::G
+    result::Result{T}
+    flow::Conditions{T}
+    speeds::Vector{T}
+    inviscid::Vector{T}
+    layer::Union{Nothing,Layer{T}}
+end
+is_viscous(point::Point) = point.layer !== nothing
+
+"""
+    Solver(airfoil; settings...)
+    Solver(airfoil, settings)
+
+An airfoil with its flow solution. Each point starts from the boundary layer of the one before.
+
+    sol = Solver(naca_airfoil(2412); reynolds = 1e6, mach = 0.1)
+    solve_alpha!(sol, 4)
+"""
+mutable struct Solver{T<:Real}
+    const airfoil::Airfoil{T}
+    settings::Settings{T}
+    applied::Settings{T}        # those of the last point
+    panels::Panels{T}
+    # what has been computed so far
+    potential::Union{Nothing,PotentialFlow{T}}
+    wake::Union{Nothing,Wake{T}}
+    layer::Union{Nothing,Layer{T}}
+    system::NewtonSystem{T}
+    point::Union{Nothing,Point{T}}
+end
+
+function Solver(airfoil::Airfoil{T}, settings::Settings{T}) where {T}
+    check_settings(settings)
+    panels = Panels(airfoil, settings)
+    if !isapprox(chord(panels), 1; atol = T(0.01))
+        @warn "The airfoil's chord is $(round(chord(panels); sigdigits = 4)), not 1, and the coefficients scale with it. See `unit_chord`."
+    end
+    return Solver{T}(airfoil, copy(settings), copy(settings), panels, nothing, nothing, nothing, NewtonSystem{T}(0), nothing)
+end
+Solver(airfoil::Airfoil{T}; settings...) where {T} = Solver(airfoil, Settings{T}(; settings...))
+
+need_point(sol::Solver) = sol.point === nothing ? throw(ArgumentError("no point has been solved yet")) : sol.point
+
+new_panels_needed((; settings, applied)::Solver) = any(name -> getfield(settings, name) != getfield(applied, name), PANELING)
+
+"Check the settings and take over those that were changed since the last point."
+function apply_settings!(sol::Solver)
+    (; settings, applied) = sol
+    check_settings(settings)
+    is_changed(name) = getfield(settings, name) != getfield(applied, name)
+    if new_panels_needed(sol)
+        sol.panels = Panels(sol.airfoil, settings)
+        sol.potential = sol.wake = sol.point = nothing
+        restart!(sol)
+    end
+    is_changed(:wake_length) && (sol.wake = nothing)
+    if is_changed(:xtrip) && sol.layer !== nothing
+        sol.layer.trips = trip_places(sol.panels.outline, settings.xtrip)
+    end
+    sol.applied = copy(settings)
+    return sol
+end
+
+"""
+    restart!(sol)
+
+Forget the boundary layer, so the next point starts from scratch. Useful after a point fails to
+converge or before a large change of angle.
+"""
+function restart!(sol::Solver)
+    sol.layer = nothing
+    return sol
+end
+
+"The flow without a boundary layer. It is computed when it is needed first."
+function potential_flow!(sol::Solver)
+    sol.potential === nothing && (sol.potential = PotentialFlow(sol.panels))
+    return sol.potential
+end
+
+# ---- Without a boundary layer ----
+
+"""
+    solve_inviscid(sol, given) -> given, cl, success
+
+The lift, or the angle of attack if the lift is given, without a boundary layer.
+"""
+function solve_inviscid(sol::Solver{T}, given::GivenAlpha) where {T}
+    q, z = real.(potential_flow!(sol).speeds .* cis(-given.α)), nodes(sol.panels)
+    # the lift depends on the Mach number, which can depend on the lift
+    cl = newton(cl -> lift(z, q, given.α, mach_at(sol.settings, cl)) - cl, one(T); tol = T(1e-6), iterations = 20)
+    cl === nothing || return given, cl, true
+    return given, lift(z, q, given.α, mach_at(sol.settings, one(T))), false
+end
+
+function solve_inviscid(sol::Solver{T}, given::GivenLift) where {T}
+    (; speeds), z = potential_flow!(sol), nodes(sol.panels)
+    mach = mach_at(sol.settings, given.cl)
+    α = newton(α -> lift(z, real.(speeds .* cis(-α)), α, mach) - given.cl, given.α; tol = T(1e-6), iterations = 20)
+    return GivenLift(given.cl, something(α, T(NaN))), given.cl, α !== nothing
+end
+
+# ---- With a boundary layer ----
+
+"Trace the wake again if the angle of attack has changed, and give the boundary layer its new shape."
+function wake_for!(sol::Solver{T}, α) where {T}
+    if sol.wake === nothing || !(abs(α - sol.wake.α) <= T(1e-5))
+        sol.wake = Wake(potential_flow!(sol), α, sol.settings.wake_length)
+        sol.layer === nothing || follow_wake!(sol.layer, sol.wake)
+    end
+    return sol.wake
+end
+
+"""
+    solve_viscous!(sol, given, cl, iterations) -> given, cl, converged, iterations
+
+Solve for the boundary layer and the outer flow together, starting from the present boundary layer.
+"""
+function solve_viscous!(sol::Solver{T}, given, cl, iterations) where {T}
+    wake = wake_for!(sol, given.α)
+    unit_speeds = [sol.potential.speeds; wake.speeds]
+    inviscid(given) = unit_speeds .* cis(-given.α)
+    if sol.layer === nothing
+        layer = Layer(sol.panels, sol.settings, wake, real.(inviscid(given)))
+        sol.layer = march!(layer, Conditions(sol.settings, reference_lift(given, cl)), GivenSpeed)
+        length(sol.system.known) == length(unit_speeds) || (sol.system = NewtonSystem{T}(length(unit_speeds)))
+    end
+    (; layer, system) = sol
+
+    for k in 1:iterations
+        march!(layer, Conditions(sol.settings, reference_lift(given, cl)), NearPresent)
+        given, cl, change = newton_step!(system, layer, sol.settings, given, cl, inviscid(given), wake.response)
+        move_stagnation!(layer)
+        surface = [speed(layer, i) for i in 1:length(sol.panels)]
+        cl = lift(nodes(sol.panels), surface, given.α, mach_at(sol.settings, reference_lift(given, cl)))
+        change < T(1e-4) && return given, cl, true, k
+        isfinite(change) || return given, cl, false, k
+    end
+    return given, cl, false, iterations
+end
+
+# ---- Points ----
+
+"Solve a point and collect its results. `cl` is a first estimate for the lift."
+function solve_point!(sol::Solver{T}, given, cl, ok, iterations) where {T}
+    (; settings, panels) = sol
+    (; viscous) = settings
+    z, center = nodes(panels), complex(settings.xref, settings.yref)
+    used = 0
+    if viscous
+        given, cl, ok, used = solve_viscous!(sol, given, cl, iterations)
+    end
+    flow = Conditions(settings, reference_lift(given, cl))
+    inviscid = real.(viscous ? [sol.potential.speeds; sol.wake.speeds] .* cis(-given.α) : sol.potential.speeds .* cis(-given.α))
+    speeds = viscous ? [speed(sol.layer, i) for i in eachindex(inviscid)] : inviscid
+
+    cp = pressure.(flow.mach, view(speeds, 1:length(z)))
+    force, cm = pressure_force(z, cp, given.α), pressure_moment(z, cp, center)
+    cl = real(force)
+    cd = viscous ? profile_drag(sol.layer, flow) : zero(T)
+    finite = isfinite(cl) && isfinite(cm) && isfinite(cd)
+    ok = ok && finite && mach_fits(settings, flow, reference_lift(given, cl))
+
+    cd_pressure, transition = -imag(force), (T(NaN), T(NaN))
+    if viscous && finite
+        cd_pressure = cd - friction_drag(sol.layer, flow, given.α)
+        c = panels.outline
+        transition = map(k -> chordwise(c, c.curve(transition_point(sol.layer, flow, k))), (1, 2))
+    end
+    result = Result{T}(rad2deg(given.α), cl, cd, cd_pressure, cm, transition..., flow.mach, viscous ? flow.reynolds : zero(T), ok, used)
+    sol.point = Point(given, result, flow, speeds, inviscid, viscous ? sol.layer : nothing)
+    finite || restart!(sol)     # nothing useful is left to start from
+    return result
+end
+
+"""
+Whether the Mach number belongs to the lift. With `mach_type = 2` the last step can be small although they do not fit, and without
+enough lift no subsonic Mach number does.
+"""
+mach_fits(s::Settings, flow, cl) = s.mach_type != 2 || (abs(mach_at(s, cl) - flow.mach) <= 1e-4 && flow.mach < MAX_MACH)
+
+"Warn if the results are doubtful."
+function finish!(sol::Solver, result)
+    (; result, flow, speeds, inviscid) = sol.point
+    surface = 1:length(sol.panels)
+    reliable(q) = all(i -> is_valid_speed(flow.mach, q[i]), surface)
+    alpha, mach = result.alpha, flow.mach
+    if !reliable(speeds)
+        @warn "The local flow is too fast for the compressibility correction, so pressures and forces are not reliable." alpha mach maxlog = 5
+    elseif !reliable(inviscid)
+        @warn "The inviscid flow is too fast for the compressibility correction, so `cp_inviscid` is not reliable. The viscous results are not affected." alpha mach maxlog = 5
+    end
+    return result
+end
+
+need_iterations(n) = n >= 1 || throw(ArgumentError("iterations must be at least 1, got $n"))
+need_finite(x, name) = isfinite(x) || throw(ArgumentError("$name must be a finite number, got $x"))
+
+"""
+Solve a point, starting from the present boundary layer. If that does not converge, start again without it: a boundary layer from a
+different flow can be a worse start than none.
+"""
+function solve!(sol::Solver, given, iterations)
+    apply_settings!(sol)
+    given, cl, ok = solve_inviscid(sol, given)
+    had_layer = sol.layer !== nothing
+    result = solve_point!(sol, given, cl, ok, iterations)
+    if had_layer && sol.settings.viscous && !result.converged
+        result = solve_point!(restart!(sol), given, cl, ok, iterations)
+    end
+    return finish!(sol, result)
+end
+
+"""
+    solve_alpha!(sol, alpha; iterations) -> Result
+
+Analyse the airfoil at `alpha` degrees. Starts from the previous point's boundary layer, and once more without it if this does
+not converge in the given number of iterations. To continue a point that has not converged, use [`iterate!`](@ref).
+"""
+function solve_alpha!(sol::Solver{T}, alpha::Real; iterations::Integer = sol.settings.max_iterations) where {T}
+    need_finite(alpha, "alpha")
+    need_iterations(iterations)
+    return solve!(sol, GivenAlpha(deg2rad(T(alpha))), iterations)
+end
+
+"""
+    solve_cl!(sol, cl; iterations) -> Result
+
+Find the angle of attack that gives lift coefficient `cl`.
+"""
+function solve_cl!(sol::Solver{T}, cl::Real; iterations::Integer = sol.settings.max_iterations) where {T}
+    need_finite(cl, "cl")
+    need_iterations(iterations)
+    return solve!(sol, GivenLift(T(cl), zero(T)), iterations)
+end
+
+"""
+    iterate!(sol; iterations) -> Result
+
+Continue the last viscous point from where it stopped. Not possible after a change of paneling.
+"""
+function iterate!(sol::Solver; iterations::Integer = sol.settings.max_iterations)
+    need_iterations(iterations)
+    (; point) = sol
+    point !== nothing && is_viscous(point) && sol.settings.viscous ||
+        throw(ArgumentError("iterate! continues a viscous point, so solve one first"))
+    new_panels_needed(sol) && throw(ArgumentError("the paneling was changed, so the last point cannot be continued: solve it again"))
+    apply_settings!(sol)
+    (; given, result) = point
+    isfinite(result.cl) && return finish!(sol, solve_point!(sol, given, result.cl, true, iterations))
+    return solve!(sol, given isa GivenLift ? GivenLift(given.cl, zero(given.cl)) : given, iterations)
+end
+
+"""
+    polar!(sol, alphas; iterations, max_failures = 4) -> Vector{Result}
+
+Analyse a sequence of angles (degrees), each starting from the one before. Points that do not converge are kept and
+marked. Stops after `max_failures` failures in a row.
+"""
+function polar!(sol::Solver{T}, alphas; iterations::Integer = sol.settings.max_iterations + 5, max_failures::Integer = 4) where {T}
+    return sweep!(alpha -> solve_alpha!(sol, alpha; iterations), T, alphas, "alpha", max_failures)
+end
+
+"""
+    cl_polar!(sol, cls; iterations, max_failures = 4) -> Vector{Result}
+
+Like [`polar!`](@ref), for a sequence of lift coefficients.
+"""
+function cl_polar!(sol::Solver{T}, cls; iterations::Integer = sol.settings.max_iterations + 5, max_failures::Integer = 4) where {T}
+    return sweep!(cl -> solve_cl!(sol, cl; iterations), T, cls, "cl", max_failures)
+end
+
+function sweep!(solve, T, values, name, max_failures)
+    max_failures >= 1 || throw(ArgumentError("max_failures must be at least 1, got $max_failures"))
+    # Lists are checked completely before the first point. Other iterators may allow only one pass.
+    values isa Union{AbstractArray,Tuple} && foreach(v -> need_finite(v, name), values)
+    results = Result{T}[]
+    failures = 0
+    for v in values
+        push!(results, solve(v))
+        failures = results[end].converged ? 0 : failures + 1
+        failures >= max_failures && break
+    end
+    return results
+end
+
+"""
+    set_reynolds!(sol, reynolds)
+
+Change the Reynolds number (0 means inviscid) from the next point on. The boundary layer is kept as
+the starting guess.
+"""
+function set_reynolds!(sol::Solver, reynolds::Real)
+    isfinite(reynolds) && reynolds >= 0 || throw(ArgumentError("reynolds must be 0 (inviscid) or more, got $reynolds"))
+    sol.settings.reynolds = reynolds
+    sol.settings.viscous = reynolds > 0
+    return sol
+end
+
+"""
+    set_mach!(sol, mach)
+
+Change the Mach number from the next point on, like [`set_reynolds!`](@ref).
+"""
+function set_mach!(sol::Solver, mach::Real)
+    0 <= mach < 1 || throw(ArgumentError("mach must be at least 0 and below 1, got $mach"))
+    sol.settings.mach = mach
+    return sol
+end

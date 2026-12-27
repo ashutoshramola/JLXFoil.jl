@@ -1,28 +1,31 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-XFoil: a native Julia port of Mark Drela's XFOIL 6.97, for subsonic airfoil analysis.
+XFoil: subsonic airfoil analysis in Julia, with the methods of Mark Drela's XFOIL 6.97.
 """
 module XFoil
 
+using ForwardDiff: Dual, Partials, partials, value
+using LinearAlgebra: LU, Bidiagonal, Tridiagonal, dot, ldiv!, lu, lu!
 using PrettyTables: @crayon_str, TextHighlighter, TextTableFormat, pretty_table, text_table_borders__unicode_rounded
 using Printf: Printf, @sprintf
+using StaticArrays: StaticArrays, FieldVector, SMatrix, SOneTo, SVector, Size, StaticVector, similar_type
 import Tables
 
-include("fortran_math.jl")
-include("types.jl")
-include("spline.jl")
-include("linsolve.jl")
-include("closures.jl")
-include("geometry.jl")
+include("numerics.jl")
+include("settings.jl")
+include("airfoil.jl")
 include("contour.jl")
 include("flap.jl")
 include("shape.jl")
-include("panel.jl")
-include("blsys.jl")
-include("marching.jl")
-include("newton.jl")
-include("operating_point.jl")
-include("api.jl")
+include("panels.jl")
+include("potential.jl")
+include("closures.jl")
+include("conditions.jl")
+include("intervals.jl")
+include("layer.jl")
+include("forces.jl")
+include("coupling.jl")
+include("solver.jl")
 include("output.jl")
 include("display.jl")
 

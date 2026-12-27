@@ -1,6 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Boundary layer results, and files in XFOIL's formats.
 
+"Columns of numbers along the surface, read like `p.x`. Works with anything that takes a Julia table, such as `DataFrame(p)`."
+struct Profile{C<:NamedTuple}
+    title::String
+    columns::C
+end
+Base.getproperty(p::Profile, name::Symbol) = getproperty(getfield(p, :columns), name)
+Base.propertynames(p::Profile) = propertynames(getfield(p, :columns))
+
 "Results of one viscous point along the `top` side, the `bottom` side and the `wake`."
 struct LayerProfiles{P<:Profile}
     top::P
@@ -22,40 +30,46 @@ Boundary layer of the last viscous point. Each part has these columns, ordered d
 - `n`: amplification exponent of the free transition model, `NaN` where the flow is turbulent
 """
 function boundary_layer(sol::Solver)
-    need_layer(sol)
-    bl = sol.bl
-    top = layer_profile(sol, "Top side", 1, 2:bl.ite[1])
-    bottom = layer_profile(sol, "Bottom side", 2, 2:bl.ite[2])
-    wake = layer_profile(sol, "Wake", 2, bl.ite[2]+1:bl.nbl[2])
-    return LayerProfiles(top, bottom, wake)
-end
-
-need_layer(sol) = sol.valid.solved && sol.valid.solved_viscous ||
-    throw(ArgumentError("there is no boundary layer: the last point was not viscous, or none has been solved"))
-
-function layer_profile(sol::Solver{T}, title, side, stations) where {T}
-    bl, p = sol.bl, sol.panels
-    rows = map(stations) do i
-        ue, dstar, theta, h, cf = layer_values(sol, bl.ue[i, side], i, side)
-        n = i < bl.itran[side] ? bl.ctau[i, side] : T(NaN)
-        node = bl.ipan[i, side]
-        (; x = p.x[node], y = p.y[node], s = bl.xi[i, side], ue, dstar, theta, h, cf, n)
+    layer = need_layer(sol)
+    profile(title, nodes, sign) = begin
+        rows = [node_values(sol.point, i) for i in nodes]
+        names = (:x, :y, :s, :ue, :dstar, :theta, :h, :cf, :n)
+        from_stagnation(r) = merge(r, (; ue = sign * r.ue, s = distance(layer, r.node)))
+        columns = map(name -> [getproperty(from_stagnation(r), name) for r in rows], names)
+        Profile(title * doubt(sol), NamedTuple{names}(columns))
     end
-    names = (:x, :y, :s, :ue, :dstar, :theta, :h, :cf, :n)
-    return Profile(title * doubt(sol), NamedTuple{names}(map(name -> T[r[name] for r in rows], names)))
+    return LayerProfiles(profile("Top side", side(layer, 1), 1), profile("Bottom side", side(layer, 2), -1), profile("Wake", wake_nodes(layer), -1))
 end
 
-"Compressible edge speed, thicknesses, kinematic shape parameter and friction at a station with panel speed `q`."
-function layer_values(sol::Solver{T}, q, station, side) where {T}
-    op, bl, qinf = sol.op, sol.bl, sol.settings.qinf
-    gamm1 = sol.settings.gamma_gas - one(T)
-    hstinv = gamm1 * (op.mach / qinf)^2 / (one(T) + T(0.5) * gamm1 * op.mach^2)
-    dstar, theta = bl.dstar[station, side], bl.theta[station, side]
-    cf = station > bl.ite[side] ? zero(T) : bl.tau[station, side] / (T(0.5) * qinf^2)
-    h = theta == 0 ? one(T) : dstar / theta
-    ue = (q / qinf) * (one(T) - op.tklam) / (one(T) - op.tklam * (q / qinf)^2)
-    msq = ue * ue * hstinv / (gamm1 * (one(T) - T(0.5) * ue * ue * hstinv))
-    return ue, dstar, theta, kinematic_shape(h, msq)[1], cf
+function need_layer(sol::Solver)
+    sol.point !== nothing && is_viscous(sol.point) ||
+        throw(ArgumentError("there is no boundary layer: the last point was not viscous, or none has been solved"))
+    return sol.point.layer
+end
+
+"The boundary layer at a node. `ue` is the compressible speed, positive in the direction of the upper side."
+function node_values((; layer, flow)::Point{T}, i) where {T}
+    q = layer.states[i]
+    b = station(regime(layer, i), flow, q, distance(layer, i), layer.dead_air[i])
+    z = i <= length(layer.panels) ? nodes(layer.panels)[i] : layer.wake[i-length(layer.panels)]
+    return (; node = i, x = real(z), y = imag(z), s = layer.s[i], ue = orientation(layer, i) * b.u, dstar = q.δ, theta = q.θ,
+            h = kinematic_shape(q.δ / q.θ, b.m), cf = b.density * b.u^2 * b.cf, n = regime(layer, i) isa Laminar ? q.shear : T(NaN))
+end
+
+"For titles: says so if the last point is not a solution."
+doubt(sol) = sol.point.result.converged ? "" : ", NOT CONVERGED"
+
+"""
+    pressures(sol) -> (; x, y, cp, cp_inviscid)
+
+Panel nodes and pressure coefficients on the airfoil for the last point solved, from the trailing edge over the
+top, around the nose and back along the bottom.
+"""
+function pressures(sol::Solver)
+    (; flow, speeds, inviscid) = need_point(sol)
+    x, y = reim(nodes(sol.panels))
+    cp(q) = pressure.(flow.mach, q[eachindex(x)])
+    return Profile("Surface of $(sol.airfoil.name)" * doubt(sol), (; x, y, cp = cp(speeds), cp_inviscid = cp(inviscid)))
 end
 
 # Writes the whole text first, so that an error cannot leave a damaged file behind.
@@ -89,16 +103,14 @@ end
 Write the coordinates of an airfoil, or the panel nodes of a solver, with the name on the first line and seven
 significant digits. [`read_airfoil`](@ref) and XFOIL can read the file. An existing file is only overwritten with
 `force = true`. Instead of a path, all `save_` functions also take an open stream.
-Fortran: `SAVE` (xfoil.f)
 """
 save_airfoil(path::AbstractString, shape; force = false) = save(io -> save_airfoil(io, shape), path, force)
 save_airfoil(io::IO, a::Airfoil) = write_coordinates(io, a.name, a.x, a.y)
-save_airfoil(io::IO, sol::Solver) = write_coordinates(io, sol.airfoil.name, sol.panels.x[1:sol.panels.n], sol.panels.y[1:sol.panels.n])
+save_airfoil(io::IO, sol::Solver) = write_coordinates(io, sol.airfoil.name, reim(nodes(sol.panels))...)
 
 function write_coordinates(io, name, x, y)
     name = join(split(name), " ")
-    vals, bad = _parse_floats(Float64, name, 2)
-    !bad && length(vals) == 2 && throw(ArgumentError("the name \"$name\" would be read as coordinates: choose another"))
+    length(leading_numbers(Float64, name)) >= 2 && throw(ArgumentError("the name \"$name\" would be read as coordinates: choose another"))
     isempty(name) || println(io, name)
     for i in eachindex(x, y)
         println(io, " ", general(x[i]), general(y[i]))
@@ -113,12 +125,11 @@ Write the converged points of a sweep as an XFOIL polar file. The header describ
 
     save_polar("e387.pol", sol, polar!(sol, -4:0.5:12))
 
-Fortran: `POLWRIT` (iopol.f)
 """
 save_polar(path::AbstractString, sol, points; force = false) = save(io -> save_polar(io, sol, points), path, force)
 
 function save_polar(io::IO, sol::Solver, points)
-    sol.valid.solved || throw(ArgumentError("no point has been solved yet"))
+    need_point(sol)
     s = sol.applied
     points = filter(r -> r.converged, collect(points))
     all(r -> matches_header(r, s), points) ||
@@ -146,28 +157,23 @@ function matches_header(r::Result, s::Settings)
     return fits(r.reynolds, s.viscous ? s.reynolds : 0, (0, 0.5, 1)[s.re_type]) && fits(r.mach, s.mach, s.mach_type == 2 ? 0.5 : 0)
 end
 
-warn_unconverged(sol) = sol.valid.solved_converged || @warn "The last point did not converge, so the file does not hold a solution."
+warn_unconverged(sol) = sol.point.result.converged || @warn "The last point did not converge, so the file does not hold a solution."
 
 """
     save_boundary_layer(path, sol; force = false)
 
 Write the boundary layer of the last viscous point: arc length from the trailing edge over the top, position, edge
 speed (negative on the bottom), thicknesses, friction and shape parameter, then the same for the wake.
-Fortran: `BLDUMP` (xoper.f), command `DUMP`
 """
 save_boundary_layer(path::AbstractString, sol; force = false) = save(io -> save_boundary_layer(io, sol), path, force)
 
 function save_boundary_layer(io::IO, sol::Solver)
     need_layer(sol)
     warn_unconverged(sol)
-    p, bl, inv = sol.panels, sol.bl, sol.inviscid
     println(io, "#    s        x        y     Ue/Vinf    Dstar     Theta      Cf       H")
-    for i in 1:p.n+p.nw
-        side = i <= inv.i_stag ? 1 : 2
-        station = side == 1 ? bl.ite[1] - i + 1 : bl.ite[2] + i - p.n
-        q = i <= p.n ? inv.gamma[i] : bl.ue[station, side]
-        ue, dstar, theta, h, cf = layer_values(sol, q, station, side)
-        println(io, " ", fixed(p.s[i], 9, 5), fixed(p.x[i], 9, 5), fixed(p.y[i], 9, 5), fixed(ue, 9, 5),
+    for i in eachindex(sol.point.speeds)
+        (; s, x, y, ue, dstar, theta, cf, h) = node_values(sol.point, i)
+        println(io, " ", fixed(s, 9, 5), fixed(x, 9, 5), fixed(y, 9, 5), fixed(ue, 9, 5),
                 fixed(dstar, 10, 6), fixed(theta, 10, 6), fixed(cf, 10, 6), fixed(h, 10, 3))
     end
 end
@@ -175,7 +181,7 @@ end
 """
     save_pressures(path, sol; force = false)
 
-Write x and the pressure coefficient of the last point along the airfoil. Fortran: `CPDUMP` (xoper.f), command `CPWR`
+Write x and the pressure coefficient of the last point along the airfoil.
 """
 save_pressures(path::AbstractString, sol; force = false) = save(io -> save_pressures(io, sol), path, force)
 

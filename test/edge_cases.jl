@@ -6,7 +6,7 @@ same(a, b; atol = 1e-9) = a.converged && b.converged && isapprox(a.cl, b.cl; ato
 
 @testset "settings without meaning are refused" begin
     for kw in ((; mach = 1.2), (; mach = 1), (; mach = -0.1), (; mach = NaN), (; reynolds = -5), (; reynolds = NaN), (; reynolds = Inf), (; ncrit = -3), (; xtrip = (-1, 1)),
-               (; re_type = 7), (; mach_type = 0), (; amplification_model = 5), (; wake_length = 0), (; npanel = 1), (; npanel = 9), (; max_iterations = 0), (; qinf = 2), (; viscous = true, reynolds = 0))
+               (; re_type = 7), (; mach_type = 0), (; amplification_model = 5), (; wake_length = 0), (; npanel = 1), (; npanel = 9), (; max_iterations = 0), (; viscous = true, reynolds = 0))
         @test_throws ArgumentError Solver(FOIL; merge((; reynolds = 1e6), kw)...)
     end
     @test_throws MethodError Solver(FOIL; reynold = 1e6)
@@ -57,7 +57,7 @@ end
     # the chord counts, not its horizontal extent
     for t in (0.5, pi / 2)
         inclined = Airfoil("inclined", 3(cos(t) * x - sin(t) * y), 3(sin(t) * x + cos(t) * y))
-        @test Solver(unit_chord(inclined)).panels.chord ≈ 1 atol = 1e-3
+        @test XFoil.chord(Solver(unit_chord(inclined)).panels) ≈ 1 atol = 1e-3
     end
     # three different points that rounding puts at the same place
     close = Airfoil("", Float32[1, 0.5, 0, 1e-10, 2e-10, 0.5, 1], Float32[0.01, 0.1, 0, 0, 0, -0.1, -0.01])
@@ -113,9 +113,9 @@ end
     @test iterate!(sol).converged
     solve_alpha!(sol, 8)
     @test !solve_cl!(sol, solve_alpha!(Solver(FOIL), 8).cl; iterations = 1).converged
-    # NaN from a hopeless point does not spread
+    # a hopeless point does not spoil the next one
     sol = viscous()
-    @test isnan(solve_alpha!(sol, 90).cl)
+    @test !solve_alpha!(sol, 90).converged
     @test same(solve_alpha!(sol, 4), good; atol = 1e-6)
     # stopping and continuing gives the uninterrupted result
     a = viscous(; re_type = 2); solve_alpha!(a, 0; iterations = 2); ra = iterate!(a; iterations = 2)
@@ -163,13 +163,4 @@ end
     a, b = Solver(FOIL, common), Solver(FOIL, common)
     set_mach!(a, 0.5)
     @test a.settings.mach == 0.5 && b.settings.mach == common.mach == 0
-end
-
-@testset "math with infinite and negative numbers, as in Fortran" begin
-    for T in (Float32, Float64)
-        pow(a, b) = XFoil.:^(T(a), T(b))
-        @test pow(-Inf, 0.5) == Inf && pow(-Inf, -0.5) == 0 && pow(-1, Inf) == 1 && isnan(pow(-2, 0.5)) && pow(-2, 3) == -8 && pow(4, 0.5) == 2
-        @test isnan(XFoil.sqrt(T(-1))) && isnan(XFoil.log(T(-1)))
-        @test XFoil.max(T(NaN), T(1)) == 1 && isnan(XFoil.max(T(1), T(NaN)))
-    end
 end

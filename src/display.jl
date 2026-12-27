@@ -116,7 +116,7 @@ end
 
 function Base.show(io::IO, sol::Solver)
     s = sol.settings
-    print(io, "Solver for ", repr(sol.airfoil.name), " (", sol.panels.n, " nodes, ", s.viscous ? "Re $(short(s.reynolds))" : "inviscid", ", Mach ", short(s.mach), ")")
+    print(io, "Solver for ", repr(sol.airfoil.name), " (", length(sol.panels), " nodes, ", s.viscous ? "Re $(short(s.reynolds))" : "inviscid", ", Mach ", short(s.mach), ")")
 end
 
 function Base.show(io::IO, ::MIME"text/plain", sol::Solver)

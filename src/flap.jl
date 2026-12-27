@@ -7,7 +7,6 @@ A new airfoil whose part behind `x` is turned about a hinge by `angle` degrees, 
 or, without it, the fraction `yt` of the way from the bottom surface (0) to the top surface (1).
 
 On the side the flap turns towards, the surface folds into a corner. On the other side it opens, and an arc closes it.
-Fortran: `FLAP` (xgdes.f)
 """
 function deflect_flap(airfoil::Airfoil{T}, angle::Real; x::Real, y::Union{Nothing,Real} = nothing, yt::Real = 0.5) where {T}
     turn = deg2rad(checked(T, "angle", angle; low = -90, high = 90))
@@ -86,51 +85,35 @@ end
 
 The ends of the piece of surface near `s` that disappears when it folds by the angle `fold`: they are equally far from the
 hinge, which sees them under that angle. If `fold` is 0, both are the point where the surface breaks open: the hinge's nearest.
-Fortran: `SSS` (xgeom.f)
 """
 function break_points(curve::Spline{T}, s, fold, hinge, side) where {T}
     tol = T(1e-5) * span(curve)
     longest = T(0.01) * span(curve)
     half = sin(fold / 2)
     reach = half * abs(curve(s) - hinge) + tol
-    s1, s2 = s - side * reach, s + side * reach
-    for _ in 1:10
+    ends = SVector(s - side * reach, s + side * reach)
+    # Both numbers must become 0. Folds that are nearly flat need another form, because the two ends almost coincide.
+    mismatch((s1, s2)) = begin
         z1, z2 = curve(s1) - hinge, curve(s2) - hinge
-        d1, d2 = derivative(curve, s1), derivative(curve, s2)
         r1, r2 = abs(z1), abs(z2)
-        min(r1, r2) <= tol && return s, s
-        # f and g must become 0; f1 is the derivative of f with respect to s1, and so on.
-        if half > T(0.01)
-            gap = z2 - z1
-            width = abs(gap)
-            iszero(width) && return s1, s2
-            project = -along(z1, gap) / width
-            f = project - half * r1
-            f1 = -(along(gap, d1) + along(z1, -d1)) / width + project * along(gap, d1) / width^2 - half * along(z1, d1) / r1
-            f2 = -along(z1, d2) / width - project * along(gap, d2) / width^2
-            g = r1 - r2
-            g1, g2 = along(z1, d1) / r1, -along(z2, d2) / r2
-        else
-            f = (r1 + r2) * half + (s1 - s2) * side
-            f1, f2 = along(z1, d1) / r1 * half + side, along(z2, d2) / r2 * half - side
-            g = along(z1 + z2, d1 + d2)
-            g1 = along(d1, d1 + d2) + along(z1 + z2, derivative2(curve, s1))
-            g2 = along(d2, d1 + d2) + along(z1 + z2, derivative2(curve, s2))
-        end
-        det = f1 * g2 - f2 * g1
-        step1 = clamp((f2 * g - f * g2) / det, -longest, longest)
-        step2 = clamp((f * g1 - f1 * g) / det, -longest, longest)
-        s1, s2 = s1 + step1, s2 + step2
-        if abs(step1) + abs(step2) < tol
-            iszero(fold) && return (s1 + s2) / 2, (s1 + s2) / 2
-            # The equations do not tell the two ends apart.
-            return side * (s2 - s1) >= 0 ? (s1, s2) : (s2, s1)
+        half > T(0.01) ? SVector(-along(z1, z2 - z1) / abs(z2 - z1) - half * r1, r1 - r2) :
+            SVector((r1 + r2) * half + (s1 - s2) * side, along(z1 + z2, derivative(curve, s1) + derivative(curve, s2)))
+    end
+    for _ in 1:10
+        minimum(s -> abs(curve(s) - hinge), ends) <= tol && return s, s
+        curve(ends[1]) == curve(ends[2]) && return Tuple(ends)
+        error, slopes = linearize(mismatch, ends)
+        step = clamp.(-(slopes \ error), -longest, longest)
+        ends += step
+        if sum(abs, step) < tol
+            iszero(fold) && return sum(ends) / 2, sum(ends) / 2
+            return side * (ends[2] - ends[1]) >= 0 ? Tuple(ends) : (ends[2], ends[1])     # the equations do not tell the two apart
         end
     end
     return s, s
 end
 
-"Merge the ends of segments shorter than `ratio` times a neighbour, but leave doubled points, which mark corners. Fortran: `SCHECK` (xgeom.f)"
+"Merge the ends of segments shorter than `ratio` times a neighbour, but leave doubled points, which mark corners."
 function merge_short_segments!(points, ratio)
     i = 2
     while i <= length(points) - 2

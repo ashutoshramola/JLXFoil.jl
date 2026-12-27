@@ -17,7 +17,6 @@ end
 
 A new airfoil with the given trailing edge gap, in the units of the coordinates. The change fades out towards the nose:
 the smaller `blend` (0 to 1), the closer it stays to the trailing edge.
-Fortran: `TGAP` (xgdes.f)
 """
 function set_te_gap(airfoil::Airfoil{T}, gap::Real; blend::Real = 1) where {T}
     gap = checked(T, "gap", gap; low = 0)
@@ -49,7 +48,7 @@ end
     scale_profile(factors, airfoil)
 
 A new airfoil whose thickness and camber are multiplied, at each point, by the two numbers `factors(x)` returns. `x` is
-the position along the chord, from 0 at the nose to 1. This is the common part of XFOIL's `THKCAM` and `LERSCL`.
+the position along the chord, from 0 at the nose to 1.
 """
 function scale_profile(factors, airfoil::Airfoil)
     placed = Contour(airfoil)
@@ -67,7 +66,6 @@ end
     scale_nose_radius(airfoil, factor; blend = 1)
 
 A new airfoil with roughly `factor` times the leading edge radius. The change fades out over `blend` chord lengths.
-Fortran: `LERAD` (xgdes.f), `LERSCL` (xgeom.f)
 """
 function scale_nose_radius(airfoil::Airfoil{T}, factor::Real; blend::Real = 1) where {T}
     thicker = sqrt(checked(T, "factor", factor; above = 0))     # the radius grows with the square of the thickness
@@ -80,7 +78,6 @@ end
     nose_radius(airfoil)
 
 The smallest radius of curvature around the leading edge, or 0 if the nose is sharp.
-Fortran: `LERAD` (xgdes.f)
 """
 function nose_radius(airfoil::Airfoil{T}) where {T}
     c = Contour(airfoil)
@@ -94,7 +91,6 @@ end
     scale_thickness_camber(airfoil; thickness = 1, camber = 1)
 
 A new airfoil with thickness and camber multiplied by these factors.
-Fortran: `TCSCAL`, `THKCAM` (xtcam.f)
 """
 function scale_thickness_camber(airfoil::Airfoil{T}; thickness::Real = 1, camber::Real = 1) where {T}
     factors = checked(T, "thickness", thickness; above = 0), checked(T, "camber", camber)
@@ -105,7 +101,6 @@ end
     set_thickness_camber(airfoil; thickness = nothing, camber = nothing)
 
 A new airfoil scaled to the given largest thickness, camber, or both. `nothing` leaves one as it is.
-Fortran: `TCSET` (xtcam.f)
 """
 function set_thickness_camber(airfoil::Airfoil{T}; thickness::Union{Nothing,Real} = nothing,
                               camber::Union{Nothing,Real} = nothing) where {T}
@@ -125,7 +120,6 @@ end
     camber_and_thickness(c)
 
 The camber line and the half-thickness as [`Spline`](@ref)s over x. The camber line starts at zero.
-Fortran: `GETCAM` (xtcam.f)
 """
 function camber_and_thickness(c::Contour{T}) where {T}
     (; curve) = c
@@ -141,7 +135,7 @@ function camber_and_thickness(c::Contour{T}) where {T}
     return Spline(real(camber), imag(camber) .- imag(first(camber))), Spline(reim(thickness)...)
 end
 
-"The points in order of x, without those closer than `tol` to the one before. Fortran: `SORTOL` (sort.f)"
+"The points in order of x, without those closer than `tol` to the one before."
 function in_order(points, tol)
     kept = empty(points)
     for z in sort(points; by = real)
@@ -150,12 +144,12 @@ function in_order(points, tol)
     return kept
 end
 
-"Where a spline is largest in magnitude, and its value there. Fortran: `GETMAX` (xtcam.f)"
+"Where a spline is largest in magnitude, and its value there."
 function peak(f::Spline{T}) where {T}
     x = f.s
     i = argmax(abs.(f.values))
     low, high = x[max(i - 1, 1)], x[min(i + 1, end)]
-    top = newton(t -> (derivative(f, t), derivative2(f, t)), x[i]; tol = T(1e-6) * span(f), limit = (high - low) / 4, iterations = 20)
+    top = newton(t -> derivative(f, t), x[i]; tol = T(1e-6) * span(f), limit = (high - low) / 4, iterations = 20)
     # The largest value can also be at an end or a kink, where the slope is not zero. And with very few points the
     # spline can swing far beyond them.
     better = top !== nothing && low < top < high && 1 < f(top) / f.values[i] < T(1.5)
@@ -167,7 +161,6 @@ end
 
 The largest thickness and camber and where they are: `(; thickness, x_thickness, camber, x_camber)`. All are measured from
 the chord line, the positions from the nose along it.
-Fortran: `TCBUF` (xtcam.f)
 """
 function thickness_camber(airfoil::Airfoil)
     camber, half = camber_and_thickness(upright(Contour(airfoil)))
@@ -180,7 +173,6 @@ end
 
 A new airfoil whose largest thickness or camber lies elsewhere, with the same values. The positions are measured from the
 nose along the chord. `nothing` leaves one where it is.
-Fortran: `HIPNT` (xtcam.f)
 """
 function move_thickness_camber(airfoil::Airfoil{T}; x_thickness::Union{Nothing,Real} = nothing,
                                x_camber::Union{Nothing,Real} = nothing) where {T}
@@ -222,7 +214,7 @@ function unstretch(f::Spline{T}, x::Real, name) where {T}
         throw(ArgumentError("the airfoil has almost no $name, so there is no peak to move"))
     end
     old, new = [low, from, high], [low, to, high]
-    stretch = Spline(old, new, spline_averaged!(similar(new), new, old))
+    stretch = Spline(old, new, steady_slopes(old, new))
     if !issorted(stretch.(range(low, high; length = 200)))
         throw(ArgumentError("x_$name is $x, too far from the present peak at $(round(from; digits = 4))"))
     end

@@ -43,13 +43,11 @@ end
 # Pressures above the airfoil.
 @recipe function f(sol::Solver)
     p = pressures(sol)
-    (; op, valid) = sol
-    facts = ["alpha $(round(rad2deg(op.alpha); digits = 3))°", "CL $(round(op.cl; digits = 4))"]
-    if valid.solved_viscous
-        push!(facts, "CD $(round(op.cd; digits = 5))", "Re $(short(op.re))")
-    end
-    push!(facts, "Mach $(short(op.mach))")
-    valid.solved_converged || push!(facts, "NOT CONVERGED")
+    r = sol.point.result
+    facts = ["alpha $(round(r.alpha; digits = 3))°", "CL $(round(r.cl; digits = 4))"]
+    r.reynolds > 0 && push!(facts, "CD $(round(r.cd; digits = 5))", "Re $(short(r.reynolds))")
+    push!(facts, "Mach $(short(r.mach))")
+    r.converged || push!(facts, "NOT CONVERGED")
 
     layout --> @layout [pressure{0.72h}; outline]
     size --> (750, 620)

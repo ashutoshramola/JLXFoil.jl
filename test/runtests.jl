@@ -14,9 +14,9 @@ include("fortran.jl")
         for (name, foil, kw, sweep) in POLAR_CASES
             @testset "$name" begin
                 julia, fortran = julia_polar(foil, kw, sweep), stored[name]
-                @test length(julia) == length(fortran)
-                # A point near the limit of convergence may fall either way on another platform.
-                @test count(((j, f),) -> j[8] != f[8], zip(julia, fortran)) <= 1
+                # The Fortran sweep ends after four failures in a row. More points may converge here, but not fewer.
+                @test length(julia) >= length(fortran)
+                @test all(((j, f),) -> j[8] >= f[8], zip(julia, fortran))
                 for (j, f) in zip(julia, fortran)
                     j[8] == f[8] == 1 || continue
                     @test j[1] ≈ f[1] atol = 1e-3
