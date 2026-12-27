@@ -131,7 +131,7 @@ end
     explore(airfoil; alpha = 4, reynolds = 1e6, mach = 0, hinge = 0.75, options...) -> Figure
 
 A window with sliders for the angle of attack, the Reynolds number, the Mach number and a flap, in which the pressures and the
-boundary layer follow at once. `hinge` is where the flap begins. Other options go to the [`Solver`](@ref), for example `ncrit`.
+boundary layer follow at once. The polar for these conditions follows when the slider is let go. `hinge` is where the flap begins. Other options go to the [`Solver`](@ref), for example `ncrit`.
 
 Needs GLMakie for the window: `using GLMakie`.
 """

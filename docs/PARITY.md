@@ -89,7 +89,7 @@ These give XFOIL's results for ordinary airfoils and changes, except where XFOIL
 ## Plotting: with Makie
 
 `plot` works on an airfoil, a solver, `pressures(sol)`, `boundary_layer(sol)` and the points of a sweep. `explore` opens a window
-with sliders, in which the pressures and the boundary layer follow the angle, the Reynolds and Mach numbers and a flap. Not there: pressure
+with sliders, in which the pressures, the boundary layer and the polar follow the angle, the Reynolds and Mach numbers and a flap. Not there: pressure
 vectors (`CPV`), the sonic pressure line, and reference data on the same plot.
 
 ## Here, but not in XFOIL

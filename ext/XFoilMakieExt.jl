@@ -5,7 +5,7 @@
 # So the same code makes the pictures and the window of `explore`.
 module XFoilMakieExt
 
-using XFoil, Makie
+using XFoil, Makie, Logging
 using XFoil: Profile, LayerProfiles, short
 import Makie.SpecApi as S
 
@@ -19,7 +19,8 @@ const Named{X} = Pair{<:AbstractString,<:X}
 
 axis(plots; kw...) = S.Axis(; plots, topspinevisible = false, rightspinevisible = false, titlealign = :left, titlesize = 14, kw...)
 curve(x, y, color; kw...) = S.Lines(x, y; color, linewidth = 2, kw...)
-sample(curve) = LineElement(; color = curve.kwargs[:color], linewidth = 2, linestyle = get(curve.kwargs, :linestyle, nothing))
+sample(curve) = curve.type === :Scatter ? MarkerElement(; color = curve.kwargs[:color], marker = :circle, markersize = 13) :
+                LineElement(; color = curve.kwargs[:color], linewidth = 2, linestyle = get(curve.kwargs, :linestyle, nothing))
 legend(curves, names) = S.Legend(map(sample, curves), collect(names); orientation = :horizontal, framevisible = false, tellheight = true, tellwidth = false)
 
 "Panels in rows, below a legend if there is one."
@@ -90,9 +91,11 @@ end
 panels(points::Sweep) = polar_panels([points])
 panels(sweeps::Named{Sweep}...) = polar_panels(last.(sweeps), first.(sweeps))
 
-"Lift, moment, drag and transition. Points that did not converge leave a gap."
+"A quantity along a sweep. Points that did not converge leave a gap."
+column(points, name) = [p.converged ? getproperty(p, name) : oftype(p.cl, NaN) for p in points]
+
+"Lift, moment, drag and transition."
 function polar_panels(sweeps, names = nothing)
-    column(points, name) = [p.converged ? getproperty(p, name) : oftype(p.cl, NaN) for p in points]
     line(i, points, x, y; kw...) = S.ScatterLines(column(points, x), column(points, y); color = color(i), linewidth = 2, markersize = 7, kw...)
     draw(x, y; kw...) = [line(i, points, x, y; kw...) for (i, points) in enumerate(sweeps)]
     angle, lift = "angle of attack (°)", draw(:alpha, :cl)
@@ -102,6 +105,19 @@ function polar_panels(sweeps, names = nothing)
         push!(rows, [axis(draw(:cd, :cl); xlabel = "CD", ylabel = "CL"), axis(transition; xlabel = angle, ylabel = "transition x (dashed: bottom)")])
     end
     return grid(rows, names === nothing ? nothing : legend(lift, names))
+end
+
+"Lift and drag of a sweep, with a dot at the result `r`. The sweep is grey if it belongs to other conditions than `r`."
+function panels(points::Sweep, r::Result; is_current = true)
+    line(x, y) = curve(column(points, x), column(points, y), is_current ? BLUE : "#C8C8C8")
+    dot(x, y) = S.Scatter(column([r], x), column([r], y); color = ORANGE, markersize = 13)
+    # far behind the stall the drag is so large that nothing could be seen of the rest
+    drags = [p.cd for p in points if p.converged]
+    largest = max(isempty(drags) ? 0.02 : 5 * minimum(drags), r.converged ? 1.1 * r.cd : 0)
+    lift = [line(:alpha, :cl), dot(:alpha, :cl)]
+    return grid([[axis(lift; title = "Lift", xlabel = "angle of attack (°)", ylabel = "CL")],
+                 [axis([line(:cd, :cl), dot(:cd, :cl)]; title = "Drag", xlabel = "CD", ylabel = "CL", limits = ((0, largest), nothing))]],
+                legend(lift, ["polar", "this point"]))
 end
 
 # ---- Makie's side ----
@@ -133,8 +149,8 @@ Makie.plot(x::Named{Sweep}, more::Named{Sweep}...; kw...) = new_figure(x, more..
 # ---- The window ----
 
 function XFoil.explore(airfoil::Airfoil; alpha = 4, reynolds = 1e6, mach = 0, hinge = 0.75, figure = (;), kw...)
-    fig = Figure(; size = (1350, 820), figure...)
-    controls = SliderGrid(fig[2, 1:2],
+    fig = Figure(; size = (1500, 820), figure...)
+    controls = SliderGrid(fig[2, 1:3],
         (label = "angle of attack", range = -10:0.25:20, startvalue = alpha, format = "{:.2f}°"),
         (label = "Reynolds number", range = 4.5:0.05:7.5, startvalue = log10(reynolds), format = x -> short(round(exp10(x); sigdigits = 2))),
         (label = "Mach number", range = 0:0.01:0.7, startvalue = mach),
@@ -144,14 +160,52 @@ function XFoil.explore(airfoil::Airfoil; alpha = 4, reynolds = 1e6, mach = 0, hi
     # a flap makes a new airfoil, everything else continues with the same solver
     bent = map(δ -> iszero(δ) ? airfoil : deflect_flap(airfoil, δ; x = hinge), flap)
     solver = map(foil -> Solver(foil; reynolds, mach, kw...), bent)
-    figures = map(solver, α, log_re, m) do sol, α, log_re, mach
+    state = map(solver, α, log_re, m) do sol, α, log_re, mach
         set_mach!(set_reynolds!(sol, exp10(log_re)), mach)
-        solve_alpha!(sol, α)
-        panels(sol), panels(boundary_layer(sol))
+        result = solve_alpha!(sol, α)
+        (; result, conditions = (sol.airfoil, log_re, mach), flow = panels(sol), layer = panels(boundary_layer(sol)))
     end
-    plot(fig[1, 1], map(first, figures))
-    plot(fig[1, 2], map(last, figures))
+    polar = polar_of(state, fig) do (foil, log_re, mach)
+        () -> Solver(foil; kw..., reynolds = exp10(log_re), mach)
+    end
+    plot(fig[1, 1], map(s -> s.flow, state))
+    plot(fig[1, 2], map(s -> s.layer, state))
+    plot(fig[1, 3], map((s, p) -> panels(p.points, s.result; is_current = p.conditions == s.conditions), state, polar))
+    colsize!(fig.layout, 3, Relative(0.2))
     return fig
+end
+
+"""
+The polar for the conditions of `state`, as an observable. This takes up to a second or two, so it is computed in the background, and only once
+the mouse button is up. `new_solver(conditions)` returns a function that makes a solver.
+"""
+function polar_of(new_solver, state, fig)
+    job = Threads.Atomic{Int}(0)        # number of the newest one; the others stop
+    wanted = state[].conditions
+    compute(number) = whole_polar(new_solver(wanted), () -> job[] == number)
+    polar = Observable((; conditions = wanted, points = compute(0)))
+    onany(state, events(fig).mousebutton) do (; conditions), _
+        (conditions == wanted || ispressed(fig, Mouse.left)) && return
+        wanted = conditions
+        number = Threads.atomic_add!(job, 1) + 1
+        background = Threads.@spawn compute(number)
+        errormonitor(@async begin       # the figure may only be changed by the thread that draws it
+            points = fetch(background)
+            number == job[] && (polar[] = (; conditions, points))
+        end)
+    end
+    return polar
+end
+
+"Solve from 0 up to 20 and down to -10 degrees, or as far as there are solutions. Stops when `is_wanted()` is false."
+function whole_polar(new_solver, is_wanted)
+    up, down = map((0:0.5:20, -0.5:-0.5:-10)) do angles
+        Threads.@spawn with_logger(NullLogger()) do
+            # `yield` lets the window react if Julia has only one thread
+            polar!(new_solver(), Iterators.takewhile(_ -> (yield(); is_wanted()), angles); max_failures = 2)
+        end
+    end
+    return [reverse(fetch(down)); fetch(up)]
 end
 
 # Make some figures while the package is being precompiled, so that the first ones in a new session come quickly.

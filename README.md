@@ -85,7 +85,8 @@ save("polar.png", plot(points))
 In a figure of your own, `plot(figure[1, 2], sol)` puts everything in one place, and `lines!(axis, foil)` or `lines!(axis, pressures(sol))`
 adds single curves to an axis.
 
-`explore` opens a window with sliders for the angle of attack, the Reynolds and Mach numbers and a flap. Everything else follows at once:
+`explore` opens a window with sliders for the angle of attack, the Reynolds and Mach numbers and a flap. The pressures and the boundary layer follow at once,
+the polar as soon as you let go:
 
 ```julia
 using GLMakie

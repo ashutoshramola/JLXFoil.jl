@@ -69,3 +69,29 @@ end
     set_close_to!(flap, 10)
     @test occursin("α 4.0°", title()) && title() != before
 end
+
+@testset "the polar in explore" begin
+    figure = explore(naca_airfoil(2412); alpha = 2, npanel = 80)
+    α, reynolds = only(filter(block -> block isa SliderGrid, figure.content)).sliders
+    lift() = only(block for block in figure.content if block isa Axis && block.title[] == "Lift").scene.plots
+    line(), dot() = only(filter(p -> p isa Lines, lift())), only(filter(p -> p isa Scatter, lift()))
+    is_current() = line().color[] == Makie.to_color("#0072B2")
+    on_line() = any(p -> isapprox(p, only(dot()[1][]); atol = 1e-3), line()[1][])
+    mouse(action) = (events(figure).mousebutton[] = Makie.MouseButtonEvent(Mouse.left, action))
+
+    @test is_current() && on_line()
+    points = line()[1][]
+    set_close_to!(α, 6)                 # moves the dot along the same polar
+    @test is_current() && on_line() && line()[1][] == points
+    mouse(Mouse.press)
+    foreach(x -> set_close_to!(reynolds, x), (5.8, 5.6, 5.5))
+    sleep(1)
+    @test !is_current() && line()[1][] == points     # the slider is still held
+    mouse(Mouse.release)
+    @test timedwait(is_current, 60) === :ok
+    @test on_line() && line()[1][] != points
+    points = line()[1][]
+    foreach(x -> set_close_to!(reynolds, x), (6, 6.5, 7))        # only the last one counts
+    @test timedwait(is_current, 60) === :ok
+    @test on_line() && line()[1][] != points
+end
