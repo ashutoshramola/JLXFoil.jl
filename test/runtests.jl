@@ -52,6 +52,10 @@ include("fortran.jl")
         include("edge_cases.jl")
     end
 
+    @testset "output" begin
+        include("output.jl")
+    end
+
     # Needs reference/build (see reference/README.md)
     if FortranRef.available()
         include("routines.jl")
@@ -73,6 +77,9 @@ include("fortran.jl")
         end
         @testset "public results against the Fortran" begin
             test_public(lib)
+        end
+        @testset "files against the Fortran" begin
+            test_files(lib)
         end
     else
         @info "Fortran library not built: skipping the routine-by-routine comparison"

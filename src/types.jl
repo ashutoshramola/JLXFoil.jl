@@ -373,6 +373,7 @@ Base.@kwdef mutable struct Valid
     converged::Bool = false     # [LVCONV]
     solved::Bool = false        # a point has been solved with the current panels, and
     solved_viscous::Bool = false # whether it was viscous
+    solved_converged::Bool = false # and whether it converged
 end
 
 """

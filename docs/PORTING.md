@@ -184,3 +184,14 @@ before using them. The Fortran never sets HVRAT, so it is zero there.
 | `solve_viscous!(sol, iterations)`; sets `valid.converged`, `op.iterations` | VISCAL |
 
 The driver logic around these (OPER's ALFA, CL, ASEQ and CSEQ commands) lives in `src/api.jl`.
+
+## src/output.jl (xfoil.f, xoper.f, iopol.f)
+
+| Julia | Fortran |
+|---|---|
+| `boundary_layer(sol)`, by station | the values BLDUMP writes, by panel node |
+| `save_boundary_layer`, `save_pressures` | BLDUMP, CPDUMP |
+| `save_airfoil`, `save_polar` | SAVE, POLWRIT |
+
+`fixed` and `general` reproduce Fortran's `Fw.d` and `G15.7`. The tests compare whole files, line by line.
+`src/display.jl` has no Fortran counterpart: it prints results in the terminal with PrettyTables.

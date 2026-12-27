@@ -135,8 +135,9 @@ function finish!(sol::Solver{T}, ok::Bool, iterations) where {T}
     elseif visc && !compressible_ok(sol, sol.inviscid.q)
         @warn "The inviscid flow is too fast for the compressibility correction, so `cp_inviscid` is not reliable. The viscous results are not affected." alpha = rad2deg(op.alpha) mach = op.mach maxlog = 5
     end
+    valid.solved_converged = ok && finite
     return Result{T}(op.alpha / (T(pi) / 180), op.cl, cd, op.cd_pressure, op.cm, visc ? bl.xtr[1] : nan, visc ? bl.xtr[2] : nan,
-                     op.mach, visc ? op.re : zero(T), ok && finite, visc ? op.iterations : 0)
+                     op.mach, visc ? op.re : zero(T), valid.solved_converged, visc ? op.iterations : 0)
 end
 
 "False where XFOIL prints \"Local speed too large. Compressibility corrections invalid.\""
@@ -287,14 +288,26 @@ function set_mach!(sol::Solver, mach::Real)
     return sol
 end
 
+"Columns of numbers along the surface, read like `p.x`. Works with anything that takes a Julia table, such as `DataFrame(p)`."
+struct Profile{C<:NamedTuple}
+    title::String
+    columns::C
+end
+Base.getproperty(p::Profile, name::Symbol) = getproperty(getfield(p, :columns), name)
+Base.propertynames(p::Profile) = propertynames(getfield(p, :columns))
+
+"For titles: says so if the last point is not a solution."
+doubt(sol) = sol.valid.solved_converged ? "" : ", NOT CONVERGED"
+
 """
     surface(sol) -> (; x, y, cp, cp_inviscid)
 
-Panel nodes and pressure coefficients on the airfoil for the last point solved.
+Panel nodes and pressure coefficients on the airfoil for the last point solved, from the trailing edge over the
+top, around the nose and back along the bottom.
 """
 function surface(sol::Solver)
     sol.valid.solved || throw(ArgumentError("no point has been solved yet"))
     r, inv = 1:sol.panels.n, sol.inviscid
     cp = sol.valid.solved_viscous ? inv.cp_visc[r] : inv.cp_inv[r]
-    return (; x = sol.panels.x[r], y = sol.panels.y[r], cp, cp_inviscid = inv.cp_inv[r])
+    return Profile("Surface of $(sol.airfoil.name)" * doubt(sol), (; x = sol.panels.x[r], y = sol.panels.y[r], cp, cp_inviscid = inv.cp_inv[r]))
 end

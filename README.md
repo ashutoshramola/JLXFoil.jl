@@ -11,20 +11,46 @@ sol = Solver(foil; reynolds = 1e6)
 
 solve_alpha!(sol, 4)                           # one angle of attack, in degrees
 solve_cl!(sol, 0.8)                            # the angle that gives CL = 0.8
-points = polar!(restart!(sol), -4:1:14)        # a sweep
 
-cp = surface(sol)                              # x, y and Cp along the airfoil
+p = surface(sol)                               # p.x, p.y, p.cp, p.cp_inviscid along the airfoil
+b = boundary_layer(sol)                        # b.top, b.bottom and b.wake: thicknesses, H, Cf, ...
+
+save_airfoil("naca2412.dat", foil)             # files in XFOIL's formats
+save_boundary_layer("naca2412.bl", sol)
+save_pressures("naca2412.cp", sol)
+
+points = polar!(restart!(sol), 0:2:18)         # a sweep
+save_polar("naca2412.pol", sol, points)        # only the points that converged
 ```
 
+Results are shown as tables. This is the sweep:
+
 ```
-alpha 4.0°  CL 0.7146  CD 0.00693  Cm -0.0573  xtr 0.398/1.0
+10 points, Re 1e+06, Mach 0, 1 not converged
+  alpha      CL       CD  CD pressure       Cm  xtr top  xtr bottom  converged
+───────────────────────────────────────────────────────────────────────────────
+  0.000  0.2371  0.00564      0.00122  -0.0520    0.652       0.679        yes
+  2.000  0.4496  0.00578      0.00166  -0.0481    0.526       0.967        yes
+  4.000  0.7146  0.00693      0.00230  -0.0573    0.398       1.000        yes
+  6.000  0.9019  0.00905      0.00360  -0.0505    0.212       1.000        yes
+  8.000  1.0875  0.01234      0.00611  -0.0445    0.066       1.000        yes
+ 10.000  1.2674  0.01567      0.00937  -0.0381    0.032       1.000        yes
+ 12.000  1.4090  0.02001      0.01394  -0.0265    0.022       1.000        yes
+ 14.000  1.4922  0.02821      0.02256  -0.0127    0.017       1.000        yes
+ 16.000  1.5304  0.04404      0.03904  -0.0071    0.015       1.000        yes
+ 18.000  1.4704  0.07758      0.07344  -0.0147    0.014       1.000         NO
 ```
+
+`points` is an ordinary vector: `[p.cl for p in points]` or `filter(p -> p.converged, points)` work as usual. `surface`
+and the parts of `boundary_layer` can be passed to `DataFrame`, `CSV.write` and similar. An existing file is only
+overwritten with `force = true`.
 
 Options go to `Solver` as keywords, for example `mach = 0.3`, `ncrit = 5`, `xtrip = (0.1, 0.1)` or
 `npanel = 200`. `?XFoil.Settings` lists them all. Leave out `reynolds` for inviscid flow.
 
 A point that does not converge has `converged == false`. Its numbers are not a solution. As in XFOIL, a
-smaller step in angle or `restart!` often helps, and `iterate!` continues from where it stopped.
+smaller step in angle or `restart!` often helps, and `iterate!` continues from where it stopped. The point after a
+failed one can fail because of it, so call `restart!` first. `polar!` does not do that by itself.
 
 Coefficients assume a chord of 1. For coordinates in other units, use `Solver(unit_chord(foil); ...)`.
 
@@ -81,7 +107,7 @@ Measured on Windows with Julia 1.13 against flang 23 `-O2`, double precision, on
 | Building the Newton system | 1.07 times |
 | Panel matrix, source influence | 0.96 and 1.01 times |
 | 8 threads, 16 threads | 4.5 and 6.1 times faster than one |
-| First result in a new session | 0.04 s after loading; the whole script takes 0.3 s |
+| New session | loading 0.2 s, first result 0.04 s, first table 0.15 s |
 
 The Fortran built with `-O3 -march=native` was slower than with `-O2`: the port takes 0.75 to 0.96 times as long as
 that. The Fortran also formats progress messages during sweeps, which are discarded. Time grows with the square of the
@@ -89,14 +115,14 @@ number of panels. See `benchmark/`.
 
 ## Not included
 
-Plotting, the interactive menus, inverse design, geometry editing, flaps, and writing files.
+Plotting, the interactive menus, inverse design, geometry editing, flaps, and reading polar files.
 [docs/PARITY.md](docs/PARITY.md) goes through every XFOIL command.
 
 ## Working on it
 
-`docs/PORTING.md` maps every Julia function and field to its Fortran name. `] test` needs only Julia; it also
-compares each routine and 60 random cases with the Fortran if the reference library is built
-(`reference/README.md`). `julia test/strict.jl` repeats this with the Fortran's own math functions, where nearly
+`docs/PORTING.md` maps every Julia function and field to its Fortran name. Run `] instantiate` once
+to get the packages it uses. `] test` needs no Fortran, but if the reference library is built
+(`reference/README.md`), it also compares each routine, 60 random cases and the files with the Fortran. `julia test/strict.jl` repeats this with the Fortran's own math functions, where nearly
 every comparison is exact, and `julia test/strict.jl random 1000 1100` runs other random cases.
 
 ## Licence
