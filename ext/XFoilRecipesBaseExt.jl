@@ -14,12 +14,18 @@ function defaults!(attributes; values...)
         RecipesBase.is_explicit(attributes, name) || (attributes[name] = value)
     end
 end
+"Set the title of a new figure. What `plot!` adds to a figure must not replace the title it has."
+function title!(attributes, title)
+    figure = get(attributes, :plot_object, nothing)
+    figure === nothing || iszero(figure.n) ? defaults!(attributes; title) : nothing
+end
 calm!(attributes) = defaults!(attributes; framestyle = :box, gridalpha = 0.2, linewidth = 1.8, titlefontsize = 10,
                               guidefontsize = 9, legendfontsize = 8, foreground_color_legend = nothing)
 
 @recipe function f(airfoil::Airfoil)
     calm!(plotattributes)
-    defaults!(plotattributes; title = airfoil.name, xguide = "x", yguide = "y", label = "", aspect_ratio = :equal,
+    title!(plotattributes, airfoil.name)
+    defaults!(plotattributes; xguide = "x", yguide = "y", label = "", aspect_ratio = :equal,
               seriestype = :shape, fillcolor = BLUE, linecolor = BLUE, fillalpha = 0.12, linewidth = 1.5)
     airfoil.x, airfoil.y
 end
@@ -28,7 +34,8 @@ end
 @recipe function f(p::Profile)
     :cp in propertynames(p) || throw(ArgumentError("only pressures(sol) or a whole boundary_layer(sol) can be plotted"))
     calm!(plotattributes)
-    defaults!(plotattributes; title = getfield(p, :title), xguide = "x", yguide = "Cp", yflip = true)
+    title!(plotattributes, getfield(p, :title))
+    defaults!(plotattributes; xguide = "x", yguide = "Cp", yflip = true)
     lines = [(p.cp, "Cp", BLUE, :solid), (p.cp_inviscid, "Cp inviscid", ORANGE, :dash)]
     for (cp, name, color, style) in (isequal(p.cp, p.cp_inviscid) ? lines[1:1] : lines)
         @series begin
@@ -54,7 +61,7 @@ end
     link --> :x
     @series begin
         subplot := 1
-        title --> join([sol.airfoil.name; facts], "   ")
+        title!(plotattributes, join([sol.airfoil.name; facts], "   "))
         xguide --> ""
         p
     end

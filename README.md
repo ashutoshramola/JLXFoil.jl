@@ -3,6 +3,8 @@
 The methods of XFOIL, Mark Drela's program for analysing subsonic airfoils, written anew in Julia. It computes lift, drag,
 pitching moment, transition and pressure distributions for viscous or inviscid flow. No Fortran is needed.
 
+Needs Julia 1.13 or newer. Tested on Windows 11 and Linux (openSUSE Leap 16.0).
+
 ```julia
 using XFoil
 
@@ -74,6 +76,16 @@ plot(boundary_layer(sol))                             # shape parameter, frictio
 plot(points; label = "NACA 2412")                     # the polar
 plot!(polar!(Solver(flapped; reynolds = 1e6), 0:2:12); label = "10° flap")
 plot(foil)
+```
+
+![Pressures on a NACA 2412 at 4°](docs/images/pressures.png)
+![Polars with and without flap](docs/images/polars.png)
+
+[examples/tour.jl](examples/tour.jl) draws these and more, step by step:
+
+```
+julia --project=examples -e "using Pkg; Pkg.instantiate()"
+julia --project=examples examples/tour.jl
 ```
 
 ### Good to know

@@ -18,6 +18,12 @@ using RecipesBase
     @test length(lines(boundary_layer(sol))) == 3 + 2 + 6 + 3
     @test_throws ArgumentError lines(boundary_layer(sol).top)
 
+    # only a new figure gets a title, and the user's own title wins
+    for x in (foil, pressures(sol), sol)
+        title(n; kw...) = get(lines(x; plot_object = (; n), kw...)[1].plotattributes, :title, nothing)
+        @test occursin("2412", title(0)) && title(2) === nothing && title(0; title = "mine") == "mine"
+    end
+
     polar = lines(points; label = "a")
     @test length(polar) == 5 && [l.plotattributes[:label] for l in polar] == ["a", "", "", "", ""]
     @test polar[1].args == ([p.alpha for p in points], [p.cl for p in points])

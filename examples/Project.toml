@@ -1,0 +1,10 @@
+[deps]
+Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
+XFoil = "8927d82c-ca6e-4166-ac5d-108458e49781"
+
+[sources]
+XFoil = {path = ".."}
+
+[compat]
+Plots = "1"
+julia = "1.13"
