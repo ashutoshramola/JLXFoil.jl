@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Does the code work? Whether its numbers are right is the question of the separate suite in `validation`.
+# Does the code work? Whether its numbers are right is the question of the separate suite in `validation`. The figures are tested in `test/plots`.
 using Test, JLXFoil
 
 @testset "JLXFoil" begin
@@ -16,5 +16,4 @@ using Test, JLXFoil
         include("output.jl")
     end
     include("design.jl")
-    include("plots.jl")
 end

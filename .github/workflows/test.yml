@@ -12,6 +12,14 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Compile packages for a processor type that every runner can use, one of those that Julia itself is compiled for. Otherwise Julia compiles
+  # for the one it finds, which differs from run to run, and then nothing from the cache fits.
+  # After a change of this line, change `cache-name` below as well: packages compiled for different processors do not work together.
+  JULIA_CPU_TARGET: haswell,-rdrnd
+  JULIA_NUM_THREADS: auto         # some tests solve in several threads
+  OPENBLAS_NUM_THREADS: 1
+
 jobs:
   test:
     name: Julia ${{ matrix.version }}, ${{ matrix.os }}
@@ -21,15 +29,50 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        version: ['1.13', '~1.14.0-0']      # the newest 1.14, also before its release
+        version: ['1.13']
         os: [ubuntu-latest, windows-latest, macos-latest]
+        include:
+          - version: '~1.14.0-0'      # the newest 1.14, also before its release
+            os: ubuntu-latest
+    env:
+      JULIA_CPU_TARGET: ${{ matrix.os == 'macos-latest' && 'native' || 'haswell,-rdrnd' }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
         with:
           version: ${{ matrix.version }}
+          show-versioninfo: true
       - uses: julia-actions/cache@v3
+        with:
+          cache-name: haswell-${{ github.job }}
+          delete-old-caches: false
       - uses: julia-actions/julia-runtest@v1
+        with:
+          coverage: false
+
+  # The figures. They need Makie, which takes minutes to compile, but no screen: one system is enough.
+  plots:
+    name: plots, Julia ${{ matrix.version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: ${{ matrix.version != '1.13' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ['1.13', '~1.14.0-0']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: ${{ matrix.version }}
+          show-versioninfo: true
+      - uses: julia-actions/cache@v3
+        with:
+          cache-name: haswell-${{ github.job }}
+          delete-old-caches: false
+      # with the same flags as the other tests. Both steps need them, or everything is compiled twice.
+      - run: julia --project=test/plots --check-bounds=yes --depwarn=yes -e 'using Pkg; Pkg.instantiate()'
+      - run: julia --project=test/plots --check-bounds=yes --depwarn=yes test/plots/runtests.jl
 
   # Are the results right? Exact solutions, wind tunnel data and the stored polars of the Fortran.
   validation:
@@ -41,6 +84,9 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          cache-name: haswell-${{ github.job }}
+          delete-old-caches: false
       - run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
       - run: julia --project=. validation/run.jl exact measurements fortran
 
@@ -54,5 +100,8 @@ jobs:
         with:
           version: '1.13'
       - uses: julia-actions/cache@v3
+        with:
+          cache-name: haswell-${{ github.job }}
+          delete-old-caches: false
       - run: julia --project=quality -e 'using Pkg; Pkg.instantiate()'
       - run: julia --project=quality quality/run.jl

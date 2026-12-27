@@ -1,13 +1,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# The figures: what is in them, without looking at them.
-
-# before Makie is loaded, the message says what to do
-@testset "explore without Makie" begin
-    Base.get_extension(JLXFoil, :JLXFoilMakieExt) === nothing &&
-        @test_throws "using GLMakie" explore(naca_airfoil(2412))
-end
-
-using Makie
+# The figures: what is in them, without looking at them. These tests have their own environment, because Makie needs about 200 packages.
+#
+#     julia --project=test/plots -e 'using Pkg; Pkg.instantiate()'
+#     julia --project=test/plots test/plots/runtests.jl
+using Test, JLXFoil, Makie
 
 @testset "plots" begin
     panels(x...) = Base.get_extension(JLXFoil, :JLXFoilMakieExt).panels(x...)

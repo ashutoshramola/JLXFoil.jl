@@ -185,7 +185,7 @@ The interactive menus, inverse design, flap hinge moments, moving single points 
 
 [docs/DESIGN.md](docs/DESIGN.md) explains the ideas behind the code, where to find what, and how XFOIL's routines correspond to it.
 [docs/logo.jl](docs/logo.jl) draws the logo, with streamlines computed by the package.
-`] test` checks that the code works. `julia --project=. validation/run.jl` checks that the numbers are right.
+`] test` checks that the code works, and `test/plots` the figures. `julia --project=. validation/run.jl` checks that the numbers are right.
 `julia --project=quality quality/run.jl` checks the package and its code with Aqua and JET.
 
 ## In honour of XFOIL

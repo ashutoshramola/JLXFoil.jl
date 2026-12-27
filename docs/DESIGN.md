@@ -80,7 +80,8 @@ What was changed on purpose:
 
 Three separate questions:
 
-- **Does the code work?** `test/` needs nothing but Julia and runs with `] test`.
+- **Does the code work?** `test/` needs nothing but Julia and runs with `] test`. The figures have their own tests in `test/plots/`, because
+  Makie needs about 200 packages, and the rest of the package 27. The file says how to run them.
 - **Are the numbers right?** `julia --project=. validation/run.jl` compares with exact solutions, measurements and the original Fortran, and writes
   [VALIDATION.md](VALIDATION.md). The library for the Fortran is described in `reference/README.md`; without it, stored polars are used.
 - **Is it well made?** `julia --project=quality quality/run.jl` runs [Aqua](https://github.com/JuliaTesting/Aqua.jl) on the package and

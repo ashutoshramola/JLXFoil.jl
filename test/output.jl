@@ -115,3 +115,9 @@ end
     p = pressures(sol)
     @test propertynames(p) == (:x, :y, :cp, :cp_inviscid) && JLXFoil.Tables.istable(p) && JLXFoil.Tables.columntable(p).cp == p.cp
 end
+
+# the message says what to do
+@testset "explore without Makie" begin
+    @test Base.get_extension(JLXFoil, :JLXFoilMakieExt) === nothing
+    @test_throws "using GLMakie" explore(naca_airfoil(2412))
+end
