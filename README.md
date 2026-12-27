@@ -6,6 +6,7 @@
 </h1>
 
 [![Tests](https://github.com/ashutoshramola/JLXFoil.jl/actions/workflows/test.yml/badge.svg)](https://github.com/ashutoshramola/JLXFoil.jl/actions/workflows/test.yml)
+[![macOS](https://github.com/ashutoshramola/JLXFoil.jl/actions/workflows/macos.yml/badge.svg)](https://github.com/ashutoshramola/JLXFoil.jl/actions/workflows/macos.yml)
 
 XFOIL in Julia: the methods of Mark Drela's program for analysing subsonic airfoils, written anew. It computes lift, drag,
 pitching moment, transition and pressure distributions for viscous or inviscid flow. No Fortran is needed.

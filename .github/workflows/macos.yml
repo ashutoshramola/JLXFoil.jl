@@ -1,0 +1,39 @@
+# The tests on macOS. GitHub has few Macs: a job can wait for ten minutes or never get one, and then counts as failed. So this does not hold up
+# pull requests or change the result of the other tests. To test a branch before it is merged: gh workflow run macos.yml --ref the-branch
+name: macOS
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 4 * * 1'      # every Monday, in case there was no Mac after a push
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JULIA_NUM_THREADS: auto         # some tests solve in several threads
+  OPENBLAS_NUM_THREADS: 1
+
+jobs:
+  test:
+    name: Julia 1.13, macOS
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+          show-versioninfo: true
+      - uses: julia-actions/cache@v3
+        with:
+          delete-old-caches: false
+      - uses: julia-actions/julia-runtest@v1
+        with:
+          coverage: false

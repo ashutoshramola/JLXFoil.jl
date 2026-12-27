@@ -30,12 +30,10 @@ jobs:
       fail-fast: false
       matrix:
         version: ['1.13']
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]      # macOS: see macos.yml
         include:
           - version: '~1.14.0-0'      # the newest 1.14, also before its release
             os: ubuntu-latest
-    env:
-      JULIA_CPU_TARGET: ${{ matrix.os == 'macos-latest' && 'native' || 'haswell,-rdrnd' }}
     steps:
       - uses: actions/checkout@v7
       - uses: julia-actions/setup-julia@v3
