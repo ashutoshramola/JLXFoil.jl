@@ -75,7 +75,8 @@ end
     figure = explore(naca_airfoil(2412); alpha = 2, npanel = 80)
     α, reynolds = only(filter(block -> block isa SliderGrid, figure.content)).sliders
     lift() = only(block for block in figure.content if block isa Axis && block.title[] == "Lift").scene.plots
-    line(), dot() = only(filter(p -> p isa Lines, lift())), only(filter(p -> p isa Scatter, lift()))
+    line() = only(filter(p -> p isa Lines, lift()))
+    dot() = only(filter(p -> p isa Scatter, lift()))
     is_current() = line().color[] == Makie.to_color("#0072B2")
     on_line() = any(p -> isapprox(p, only(dot()[1][]); atol = 1e-3), line()[1][])
     mouse(action) = (events(figure).mousebutton[] = Makie.MouseButtonEvent(Mouse.left, action))
