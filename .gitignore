@@ -4,3 +4,4 @@ Manifest*.toml
 *.dll
 *.exe
 *.obj
+/.agents/

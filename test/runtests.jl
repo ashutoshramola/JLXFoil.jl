@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+using Test, XFoil
+include("cases.jl")
+include("fortran.jl")
+
+@testset "XFoil" begin
+    @testset "stored Fortran polars" begin
+        stored = Dict{String,Vector{Vector{Float64}}}()
+        for line in eachline(joinpath(@__DIR__, "data", "polars.txt"))
+            startswith(line, '#') && continue
+            f = split(line)
+            push!(get!(stored, f[1], []), parse.(Float64, f[2:end]))
+        end
+        for (name, foil, kw, sweep) in POLAR_CASES
+            @testset "$name" begin
+                julia, fortran = julia_polar(foil, kw, sweep), stored[name]
+                @test length(julia) == length(fortran)
+                # A point near the limit of convergence may fall either way on another platform.
+                @test count(((j, f),) -> j[8] != f[8], zip(julia, fortran)) <= 1
+                for (j, f) in zip(julia, fortran)
+                    j[8] == f[8] == 1 || continue
+                    @test j[1] ≈ f[1] atol = 1e-3
+                    @test j[2] ≈ f[2] atol = 1e-4
+                    @test j[3] ≈ f[3] atol = 1e-5
+                    @test j[5] ≈ f[5] atol = 1e-4
+                    @test j[6] ≈ f[6] atol = 1e-3 nans = true
+                    @test j[7] ≈ f[7] atol = 1e-3 nans = true
+                end
+            end
+        end
+    end
+
+    @testset "interface" begin
+        sol = Solver(naca_airfoil(2412); reynolds = 1e6)
+        r = solve_alpha!(sol, 4)
+        @test r.converged
+        @test r.cl ≈ 0.71459 atol = 1e-4
+        @test solve_cl!(restart!(sol), 0.7).cl ≈ 0.7 atol = 1e-6
+        @test length(surface(sol).cp) == length(surface(sol).x) == 160
+        @test solve_alpha!(set_reynolds!(sol, 0), 4).cl ≈ 0.73757 atol = 1e-4
+        @test_throws ArgumentError set_mach!(sol, 1.2)
+        @test_throws ArgumentError naca_airfoil(23112)
+        @test occursin("CL", sprint(show, r))
+        single = solve_alpha!(Solver(naca_airfoil(2412; T = Float32); reynolds = 1e6), 4)
+        @test single.cl isa Float32
+        @test single.converged
+        @test single.cl ≈ r.cl atol = 2e-3
+    end
+
+    # Needs reference/build (see reference/README.md)
+    if FortranRef.available()
+        include("routines.jl")
+        lib = FortranRef.load("dp")
+        @testset "each routine against the Fortran" begin
+            for f in ROUTINE_TESTS
+                f(lib)
+            end
+        end
+    else
+        @info "Fortran library not built: skipping the routine-by-routine comparison"
+    end
+end

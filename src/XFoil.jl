@@ -14,5 +14,10 @@ include("blsys.jl")
 include("marching.jl")
 include("newton.jl")
 include("operating_point.jl")
+include("api.jl")
+
+export Airfoil, Settings, Solver, Result
+export naca_airfoil, read_airfoil
+export solve_alpha!, solve_cl!, polar!, cl_polar!, restart!, set_reynolds!, set_mach!, surface
 
 end # module
