@@ -38,7 +38,7 @@ end
 Base.copy(s::Settings{T}) where {T} = Settings{T}((getfield(s, f) for f in fieldnames(Settings))...)
 
 "Settings that change the panels."
-const PANELING = (:npanel, :bunching, :te_density, :refine_density, :refine_top, :refine_bottom)
+paneling(s::Settings) = (s.npanel, s.bunching, s.te_density, s.refine_density, s.refine_top, s.refine_bottom)
 
 "Throws an `ArgumentError` for settings that have no meaning."
 function check_settings(s::Settings{T}) where {T}

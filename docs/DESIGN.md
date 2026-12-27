@@ -76,14 +76,18 @@ What was changed on purpose:
 - A given lift only counts as reached if the solution has it.
 - Improvements of the shape tools are listed in [PARITY.md](PARITY.md).
 
-## Tests and validation
+## Tests, validation and quality
 
-Two separate questions:
+Three separate questions:
 
 - **Does the code work?** `test/` needs nothing but Julia and runs with `] test`.
 - **Are the numbers right?** `julia --project=. validation/run.jl` compares with exact solutions, measurements and the original Fortran, and writes
   [VALIDATION.md](VALIDATION.md). The library for the Fortran is described in `reference/README.md`; without it, stored polars are used.
+- **Is it well made?** `julia --project=quality quality/run.jl` runs [Aqua](https://github.com/JuliaTesting/Aqua.jl) on the package and
+  [JET](https://github.com/aviatesk/JET.jl) on every public function. JET finds calls that would fail and values whose type the compiler
+  cannot tell. It has its own environment, because JET depends closely on the version of Julia. A new public function must be added to its
+  list. The extension for Makie is not covered.
 
-After a change of the numerics, run both. A difference to the Fortran is not a fault by itself, but it must have a reason.
+After a change of the numerics, run the tests and the validation. A difference to the Fortran is not a fault by itself, but it must have a reason.
 
 Every file starts with `# SPDX-License-Identifier: GPL-2.0-or-later`.

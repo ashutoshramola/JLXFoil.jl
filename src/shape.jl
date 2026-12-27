@@ -152,8 +152,8 @@ function peak(f::Spline{T}) where {T}
     top = newton(t -> derivative(f, t), x[i]; tol = T(1e-6) * span(f), limit = (high - low) / 4, iterations = 20)
     # The largest value can also be at an end or a kink, where the slope is not zero. And with very few points the
     # spline can swing far beyond them.
-    better = top !== nothing && low < top < high && 1 < f(top) / f.values[i] < T(1.5)
-    return better ? (top, f(top)) : (x[i], f.values[i])
+    top !== nothing && low < top < high && 1 < f(top) / f.values[i] < T(1.5) && return top, f(top)
+    return x[i], f.values[i]
 end
 
 """

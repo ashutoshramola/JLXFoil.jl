@@ -37,7 +37,7 @@ struct NewtonSystem{T<:Real}
     right_side::Matrix{T}
     known::Vector{SMatrix{2,2,T,4}}
 end
-NewtonSystem{T}(n) where {T} = NewtonSystem(zeros(T, n, 3, n), zeros(T, n, 2), zeros(SMatrix{2,2,T,4}, n))
+NewtonSystem{T}(n::Integer) where {T} = NewtonSystem{T}(zeros(T, n, 3, n), zeros(T, n, 2), zeros(SMatrix{2,2,T,4}, n))
 
 "The derivatives (`slopes`) of a station's three equations by the state `q` at a node."
 struct StateSlopes{T<:Real}

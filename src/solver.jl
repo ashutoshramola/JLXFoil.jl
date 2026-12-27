@@ -63,7 +63,7 @@ mutable struct Solver{T<:Real}
     wake::Union{Nothing,Wake{T}}
     layer::Union{Nothing,Layer{T}}
     system::NewtonSystem{T}
-    point::Union{Nothing,Point{T}}
+    point::Union{Nothing,Point{T,GivenAlpha{T}},Point{T,GivenLift{T}}}
 end
 
 function Solver(airfoil::Airfoil{T}, settings::Settings{T}) where {T}
@@ -78,21 +78,21 @@ Solver(airfoil::Airfoil{T}; settings...) where {T} = Solver(airfoil, Settings{T}
 
 need_point(sol::Solver) = sol.point === nothing ? throw(ArgumentError("no point has been solved yet")) : sol.point
 
-new_panels_needed((; settings, applied)::Solver) = any(name -> getfield(settings, name) != getfield(applied, name), PANELING)
+new_panels_needed((; settings, applied)::Solver) = paneling(settings) != paneling(applied)
 
 "Check the settings and take over those that were changed since the last point."
 function apply_settings!(sol::Solver)
     (; settings, applied) = sol
     check_settings(settings)
-    is_changed(name) = getfield(settings, name) != getfield(applied, name)
     if new_panels_needed(sol)
         sol.panels = Panels(sol.airfoil, settings)
         sol.potential = sol.wake = sol.point = nothing
         restart!(sol)
     end
-    is_changed(:wake_length) && (sol.wake = nothing)
-    if is_changed(:xtrip) && sol.layer !== nothing
-        sol.layer.trips = trip_places(sol.panels.outline, settings.xtrip)
+    settings.wake_length == applied.wake_length || (sol.wake = nothing)
+    (; layer) = sol
+    if settings.xtrip != applied.xtrip && layer !== nothing
+        layer.trips = trip_places(sol.panels.outline, settings.xtrip)
     end
     sol.applied = copy(settings)
     return sol
@@ -110,8 +110,8 @@ end
 
 "The flow without a boundary layer. It is computed when it is needed first."
 function potential_flow!(sol::Solver)
-    sol.potential === nothing && (sol.potential = PotentialFlow(sol.panels))
-    return sol.potential
+    (; potential) = sol
+    return potential === nothing ? (sol.potential = PotentialFlow(sol.panels)) : potential
 end
 
 # ---- Without a boundary layer ----
@@ -139,16 +139,28 @@ end
 # ---- With a boundary layer ----
 
 "Whether a wake was traced for this angle of attack."
-fits(::Nothing, α) = false
 fits(wake::Wake, α) = abs(α - wake.α) <= 1e-5
 
 "Trace the wake again if the angle of attack has changed, and give the boundary layer its new shape."
 function wake_for!(sol::Solver{T}, α) where {T}
-    if !fits(sol.wake, α)
-        sol.wake = Wake(potential_flow!(sol), α, sol.settings.wake_length)
-        sol.layer === nothing || follow_wake!(sol.layer, sol.wake)
-    end
-    return sol.wake
+    (; wake, layer) = sol
+    wake !== nothing && fits(wake, α) && return wake
+    sol.wake = wake = Wake(potential_flow!(sol), α, sol.settings.wake_length)
+    layer === nothing || follow_wake!(layer, wake)
+    return wake
+end
+
+"The speeds on the airfoil and along the wake without a boundary layer, as complex numbers."
+inviscid_speeds(sol::Solver, α) = [potential_flow!(sol).speeds; something(sol.wake).speeds] .* cis(-α)
+
+"The present boundary layer, or a first estimate if there is none."
+function layer_for!(sol::Solver{T}, wake, given, cl) where {T}
+    (; layer) = sol
+    layer === nothing || return layer
+    layer = Layer(sol.panels, sol.settings, wake, real.(inviscid_speeds(sol, given.α)))
+    sol.layer = march!(layer, Conditions(sol.settings, reference_lift(given, cl)), GivenSpeed)
+    length(sol.system.known) == length(layer.states) || (sol.system = NewtonSystem{T}(length(layer.states)))
+    return layer
 end
 
 """
@@ -159,17 +171,12 @@ that is taken.
 """
 function solve_viscous!(sol::Solver{T}, given, cl, iterations; portion = 1) where {T}
     wake = wake_for!(sol, given.α)
-    inviscid(given) = [sol.potential.speeds; sol.wake.speeds] .* cis(-given.α)
-    if sol.layer === nothing
-        layer = Layer(sol.panels, sol.settings, wake, real.(inviscid(given)))
-        sol.layer = march!(layer, Conditions(sol.settings, reference_lift(given, cl)), GivenSpeed)
-        length(sol.system.known) == length(layer.states) || (sol.system = NewtonSystem{T}(length(layer.states)))
-    end
-    (; layer, system) = sol
+    layer = layer_for!(sol, wake, given, cl)
+    (; system) = sol
 
     for k in 1:iterations
         march!(layer, Conditions(sol.settings, reference_lift(given, cl)), NearPresent)
-        given, cl, change = newton_step!(system, layer, sol.settings, given, cl, inviscid(given), wake.response; portion)
+        given, cl, change = newton_step!(system, layer, sol.settings, given, cl, inviscid_speeds(sol, given.α), wake.response; portion)
         move_stagnation!(layer)
         surface = [speed(layer, i) for i in 1:length(sol.panels)]
         cl = lift(nodes(sol.panels), surface, given.α, mach_at(sol.settings, reference_lift(given, cl)))
@@ -189,31 +196,31 @@ end
 "Solve a point and collect its results. `cl` is a first estimate for the lift."
 function solve_point!(sol::Solver{T}, given, cl, ok, iterations; portion = 1) where {T}
     (; settings, panels) = sol
-    (; viscous) = settings
     z, center = nodes(panels), complex(settings.xref, settings.yref)
     used = 0
-    if viscous
+    if settings.viscous
         given, cl, ok, used = solve_viscous!(sol, given, cl, iterations; portion)
     end
+    layer = settings.viscous ? sol.layer : nothing
+    inviscid = real.(layer === nothing ? potential_flow!(sol).speeds .* cis(-given.α) : inviscid_speeds(sol, given.α))
     flow = Conditions(settings, reference_lift(given, cl))
-    inviscid = real.(viscous ? [sol.potential.speeds; sol.wake.speeds] .* cis(-given.α) : sol.potential.speeds .* cis(-given.α))
-    speeds = viscous ? [speed(sol.layer, i) for i in eachindex(inviscid)] : inviscid
+    speeds = layer === nothing ? inviscid : [speed(layer, i) for i in eachindex(inviscid)]
 
     cp = pressure.(flow.mach, view(speeds, 1:length(z)))
     force, cm = pressure_force(z, cp, given.α), pressure_moment(z, cp, center)
     cl = real(force)
-    cd = viscous ? profile_drag(sol.layer, flow) : zero(T)
+    cd = layer === nothing ? zero(T) : profile_drag(layer, flow)
     finite = isfinite(cl) && isfinite(cm) && isfinite(cd)
-    ok = ok && finite && has_lift(given, cl) && laws_hold(settings, flow, cl) && (!viscous || wake_fades(sol.layer))
+    ok = ok && finite && has_lift(given, cl) && laws_hold(settings, flow, cl) && (layer === nothing || wake_fades(layer))
 
     cd_pressure, transition = -imag(force), (T(NaN), T(NaN))
-    if viscous && finite
-        cd_pressure = cd - friction_drag(sol.layer, flow, given.α)
+    if layer !== nothing && finite
+        cd_pressure = cd - friction_drag(layer, flow, given.α)
         c = panels.outline
-        transition = map(k -> chordwise(c, c.curve(transition_point(sol.layer, flow, k))), (1, 2))
+        transition = map(k -> chordwise(c, c.curve(transition_point(layer, flow, k))), (1, 2))
     end
-    result = Result{T}(rad2deg(given.α), cl, cd, cd_pressure, cm, transition..., flow.mach, viscous ? flow.reynolds : zero(T), ok, used)
-    sol.point = Point(given, result, flow, speeds, inviscid, viscous ? sol.layer : nothing)
+    result = Result{T}(rad2deg(given.α), cl, cd, cd_pressure, cm, transition..., flow.mach, settings.viscous ? flow.reynolds : zero(T), ok, used)
+    sol.point = Point(given, result, flow, speeds, inviscid, layer)
     finite || (sol.layer = nothing)     # nothing useful is left to start from
     return result
 end
@@ -246,7 +253,7 @@ needs_lift(s::Settings) = s.mach_type == 2 && s.mach > 0 || s.viscous && s.re_ty
 
 "Warn if the results are doubtful."
 function finish!(sol::Solver, result)
-    (; result, flow, speeds, inviscid) = sol.point
+    (; result, flow, speeds, inviscid) = need_point(sol)
     surface = 1:length(sol.panels)
     reliable(q) = all(i -> is_valid_speed(flow.mach, q[i]), surface)
     alpha, mach, cl = result.alpha, flow.mach, result.cl
@@ -276,7 +283,8 @@ function solve!(sol::Solver, given, iterations)
 end
 
 function attempt!(sol::Solver, given, iterations)
-    sol.point !== nothing && !sol.point.result.converged && (sol.layer = nothing)
+    (; point) = sol
+    point !== nothing && !point.result.converged && (sol.layer = nothing)
     given, cl, ok = solve_inviscid(sol, given)
     had_layer = sol.layer !== nothing
     result = solve_point!(sol, given, cl, ok, iterations)
@@ -312,7 +320,7 @@ transition moves from one panel to the next and back. Smaller steps can end this
 is a better start than none. If nothing helps, the point is left as it was, so that [`iterate!`](@ref) can continue it.
 """
 function persist!(sol::Solver{T}, given, iterations) where {T}
-    (; point, layer, wake) = sol
+    point, (; layer, wake) = need_point(sol), sol
     if layer !== nothing
         sol.layer = copy(layer)
         result = solve_point!(sol, point.given, point.result.cl, true, 2iterations; portion = 1 // 2)
@@ -321,8 +329,10 @@ function persist!(sol::Solver{T}, given, iterations) where {T}
     for distance in NEIGHBOURS
         near, cl, ok = solve_inviscid(sol, moved(given, T(distance)))
         sol.layer = nothing
-        ok && solve_point!(sol, near, cl, ok, iterations).converged || continue
-        result = solve_point!(sol, given, sol.point.result.cl, true, iterations)
+        ok || continue
+        start = solve_point!(sol, near, cl, ok, iterations)
+        start.converged || continue
+        result = solve_point!(sol, given, start.cl, true, iterations)
         result.converged && return result
     end
     sol.point, sol.layer, sol.wake = point, layer, wake

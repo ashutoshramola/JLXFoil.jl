@@ -168,8 +168,8 @@ Measured on Windows with Julia 1.13 against flang 23 `-O2`, double precision, on
 
 | | |
 |---|---|
-| Viscous polars | 11 of 12 take 0.4 to 0.9 times the Fortran's time, about 5 to 15 ms per point; one, where a point needs a second attempt, 1.4 times |
-| Inviscid polar | 2.1 times the Fortran's time, 1 ms per point |
+| Viscous polars | 11 of 12 take 0.4 to 0.9 times the Fortran's time, about 5 to 15 ms per point; one, where a point needs a second attempt, 1.3 times |
+| Inviscid polar | 1.1 times the Fortran's time, 0.5 ms per point |
 | 8 threads, 16 threads | 3.9 and 5.5 times faster than one |
 | New session | loading 0.6 s, first result 0.3 s, first table 0.6 s |
 
@@ -186,6 +186,7 @@ The interactive menus, inverse design, flap hinge moments, moving single points 
 [docs/DESIGN.md](docs/DESIGN.md) explains the ideas behind the code, where to find what, and how XFOIL's routines correspond to it.
 [docs/logo.jl](docs/logo.jl) draws the logo, with streamlines computed by the package.
 `] test` checks that the code works. `julia --project=. validation/run.jl` checks that the numbers are right.
+`julia --project=quality quality/run.jl` checks the package and its code with Aqua and JET.
 
 ## In honour of XFOIL
 

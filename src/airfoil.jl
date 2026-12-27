@@ -65,12 +65,10 @@ A NACA 4-digit or 5-digit airfoil (210xx to 250xx) with `nside` points on each s
 function naca_airfoil(designation::Integer; T::Type{<:Real} = Float64, nside::Integer = 120)
     nside >= 2 || throw(ArgumentError("nside must be at least 2, got $nside"))
     series, thickness = fldmod(designation, 100)
-    if 1 <= designation <= 9999
-        m, p = T(series ÷ 10) / 100, T(series % 10) / 10
-        camber = x -> x < p ? m / p^2 * (2p * x - x^2) : m / (1 - p)^2 * (1 - 2p + 2p * x - x^2)
+    camber = if 1 <= designation <= 9999
+        four_digit_camber(T(series ÷ 10) / 100, T(series % 10) / 10)
     elseif haskey(FIVE_DIGIT, series)
-        m, k = T.(FIVE_DIGIT[series])
-        camber = x -> k / 6 * (x < m ? x^3 - 3m * x^2 + m^2 * (3 - m) * x : m^3 * (1 - x))
+        five_digit_camber(T.(FIVE_DIGIT[series])...)
     else
         throw(ArgumentError("NACA $designation is not available: only 4 digits, and 5 digits starting with 210, 220, 230, 240 or 250"))
     end
@@ -81,6 +79,10 @@ function naca_airfoil(designation::Integer; T::Type{<:Real} = Float64, nside::In
     digits = string(designation; pad = 4)
     return Airfoil{T}("NACA $digits", [reverse(x); x[2:end]], y)
 end
+
+# The camber line as a function of x/c. `m` and `p` are the largest camber and its place; `m` and `k` are constants from NACA's tables.
+four_digit_camber(m, p) = x -> x < p ? m / p^2 * (2p * x - x^2) : m / (1 - p)^2 * (1 - 2p + 2p * x - x^2)
+five_digit_camber(m, k) = x -> k / 6 * (x < m ? x^3 - 3m * x^2 + m^2 * (3 - m) * x : m^3 * (1 - x))
 
 """
     read_airfoil(path; element, T = Float64) -> Airfoil

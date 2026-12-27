@@ -97,15 +97,13 @@ function node_places(c::Contour{T}, settings) where {T}
 
     (; s) = c.curve
     n = fine * (settings.npanel - 1) + 1
-    fixed = [1, n]
-    if is_sharp(c)
-        i_le = findfirst(==(c.s_le), s)
+    place, fixed = if is_sharp(c)
+        i_le = something(findfirst(==(c.s_le), s))
         nodes_before = clamp((settings.npanel * i_le) ÷ length(s), 3, settings.npanel - 2)     # up to the nose
         middle = fine * (nodes_before - 1) + 1
-        insert!(fixed, 2, middle)
-        place = [first_guess(s[1], c.s_le, middle); reverse(first_guess(s[end], c.s_le, n - middle + 1))[2:end]]
+        [first_guess(s[1], c.s_le, middle); reverse(first_guess(s[end], c.s_le, n - middle + 1))[2:end]], [1, middle, n]
     else
-        place = s[1] .+ span(c.curve) .* [zero(T); (0:n-3) .+ te_ratio; n - 3 + 2te_ratio] ./ (n - 3 + 2te_ratio)
+        s[1] .+ span(c.curve) .* [zero(T); (0:n-3) .+ te_ratio; n - 3 + 2te_ratio] ./ (n - 3 + 2te_ratio), [1, n]
     end
 
     for _ in 1:20

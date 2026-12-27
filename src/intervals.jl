@@ -176,9 +176,8 @@ The equation for the amplification exponent `n` at `b`, and the fraction of the 
 where N reaches its critical value or at the trip, or 1 if neither happens before `b`. N grows only up to there.
 """
 function amplification_balance(flow, a, b, trip, n)
-    free = n <= flow.ncrit ? one(n) : max((flow.ncrit - a.shear) / (n - a.shear), 0)
-    forced = trip < b.x ? max((trip - a.x) / (b.x - a.x), 0) : one(trip)
-    place = min(free, forced)
+    free, forced = max((flow.ncrit - a.shear) / (n - a.shear), 0), max((trip - a.x) / (b.x - a.x), 0)
+    place = min(n <= flow.ncrit ? one(free) : free, trip < b.x ? forced : one(forced))
     x, θ, δ, u = between(a, b, place)
     there = station(Laminar(), flow, min(n, flow.ncrit), θ, δ, u, x)
     return n - a.shear - amplification(flow, a, there) * (b.x - a.x), place

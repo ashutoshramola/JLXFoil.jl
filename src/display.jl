@@ -23,7 +23,7 @@ function show_table(io::IO, title, labels, cells::Matrix{String}; dim = Int[], a
                  vertical_crop_mode = :middle)
 end
 
-digits_text(x, d) = isnan(x) ? "-" : Printf.format(Printf.Format("%.$(d)f"), x)
+digits_text(x, d) = isnan(x) ? "-" : @sprintf("%.*f", d, x)
 short(x) = @sprintf("%.4g", x)
 count_text(n, what) = "$n $what$(n == 1 ? "" : "s")"
 

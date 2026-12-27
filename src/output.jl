@@ -30,23 +30,24 @@ Boundary layer of the last viscous point. Each part has these columns, ordered d
 - `n`: amplification exponent of the free transition model, `NaN` where the flow is turbulent
 """
 function boundary_layer(sol::Solver)
-    layer = need_layer(sol)
+    layer, flow = need_layer(sol)
     profile(title, nodes) = begin
-        rows = [node_values(sol.point, i) for i in nodes]
+        rows = [node_values(layer, flow, i) for i in nodes]
         names = (:x, :y, :s, :ue, :dstar, :theta, :h, :cf, :n)
         Profile(title * doubt(sol), NamedTuple{names}(map(name -> getproperty.(rows, name), names)))
     end
     return LayerProfiles(profile("Top side", side(layer, 1)), profile("Bottom side", side(layer, 2)), profile("Wake", wake_nodes(layer)))
 end
 
-function need_layer(sol::Solver)
-    sol.point !== nothing && is_viscous(sol.point) ||
-        throw(ArgumentError("there is no boundary layer: the last point was not viscous, or none has been solved"))
-    return sol.point.layer
+"The boundary layer of the last point, and the conditions of the flow."
+function need_layer((; point)::Solver)
+    layer = point === nothing ? nothing : point.layer
+    layer === nothing && throw(ArgumentError("there is no boundary layer: the last point was not viscous, or none has been solved"))
+    return layer, point.flow
 end
 
 "The boundary layer at a node. `s` is the distance from the stagnation point."
-function node_values((; layer, flow)::Point{T}, i) where {T}
+function node_values(layer::Layer{T}, flow, i) where {T}
     q = layer.states[i]
     b = station(regime(layer, i), flow, q, distance(layer, i), layer.dead_air[i])
     z = i <= length(layer.panels) ? nodes(layer.panels)[i] : layer.wake[i-length(layer.panels)]
@@ -55,7 +56,7 @@ function node_values((; layer, flow)::Point{T}, i) where {T}
 end
 
 "For titles: says so if the last point is not a solution."
-doubt(sol) = sol.point.result.converged ? "" : ", NOT CONVERGED"
+doubt(sol) = need_point(sol).result.converged ? "" : ", NOT CONVERGED"
 
 """
     pressures(sol) -> (; x, y, cp, cp_inviscid)
@@ -80,7 +81,7 @@ end
 
 "Fortran's `Fw.d`. A number too wide for its column is kept, with a space before it, instead of becoming asterisks."
 function fixed(x, width, digits)
-    s = Printf.format(Printf.Format("%$width.$(digits)f"), x)
+    s = @sprintf("%*.*f", width, digits, x)
     return length(s) > width ? " " * s : s
 end
 
@@ -156,7 +157,7 @@ function matches_header(r::Result, s::Settings)
     return fits(r.reynolds, s.viscous ? s.reynolds : 0, (0, 0.5, 1)[s.re_type]) && fits(r.mach, s.mach, s.mach_type == 2 ? 0.5 : 0)
 end
 
-warn_unconverged(sol) = sol.point.result.converged || @warn "The last point did not converge, so the file does not hold a solution."
+warn_unconverged(sol) = need_point(sol).result.converged || @warn "The last point did not converge, so the file does not hold a solution."
 
 """
     save_boundary_layer(path, sol; force = false)
@@ -167,12 +168,12 @@ speed (negative on the bottom), thicknesses, friction and shape parameter, then 
 save_boundary_layer(path::AbstractString, sol; force = false) = save(io -> save_boundary_layer(io, sol), path, force)
 
 function save_boundary_layer(io::IO, sol::Solver)
-    layer = need_layer(sol)
+    layer, flow = need_layer(sol)
     warn_unconverged(sol)
     bottom = side(layer, 2)
     println(io, "#    s        x        y     Ue/Vinf    Dstar     Theta      Cf       H")
-    for i in eachindex(sol.point.speeds)
-        (; x, y, ue, dstar, theta, cf, h) = node_values(sol.point, i)
+    for i in eachindex(layer.states)
+        (; x, y, ue, dstar, theta, cf, h) = node_values(layer, flow, i)
         println(io, " ", fixed(layer.s[i], 9, 5), fixed(x, 9, 5), fixed(y, 9, 5), fixed(i in bottom ? -ue : ue, 9, 5),
                 fixed(dstar, 10, 6), fixed(theta, 10, 6), fixed(cf, 10, 6), fixed(h, 10, 3))
     end

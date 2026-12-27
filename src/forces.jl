@@ -45,8 +45,6 @@ end
 "Drag coefficient from the friction on the surface."
 function friction_drag(l::Layer, flow, α)
     z, cf = nodes(l.panels), friction_coefficients(l, flow)
-    return sum((1, 2)) do k
-        s = side(l, k)
-        sum(((i, j),) -> mean(cf[i], cf[j]) * along(z[j] - z[i], cis(α)), zip(s, Iterators.drop(s, 1)); init = zero(α))
-    end
+    drag(s) = sum(((i, j),) -> mean(cf[i], cf[j]) * along(z[j] - z[i], cis(α)), zip(s, Iterators.drop(s, 1)); init = zero(α))
+    return drag(side(l, 1)) + drag(side(l, 2))
 end

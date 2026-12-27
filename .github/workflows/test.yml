@@ -43,3 +43,16 @@ jobs:
       - uses: julia-actions/cache@v3
       - run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
       - run: julia --project=. validation/run.jl exact measurements fortran
+
+  # Is the package well made? Aqua and JET.
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.13'
+      - uses: julia-actions/cache@v3
+      - run: julia --project=quality -e 'using Pkg; Pkg.instantiate()'
+      - run: julia --project=quality quality/run.jl
