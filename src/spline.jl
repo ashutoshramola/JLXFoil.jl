@@ -45,7 +45,7 @@ Calculate cubic spline derivatives `xs = dx/ds` for `x(s)` with endpoint conditi
 specified 1st derivative).
 Fortran: `SPLIND` (spline.f)
 """
-function spline_derivs!(xs::AbstractVector{T}, x::AbstractVector{T}, s::AbstractVector{T},
+function spline_derivs!(xs::AbstractVector, x::AbstractVector, s::AbstractVector{T},
                         xs1::Real, xs2::Real) where {T}
     n = length(s)
     xs1_t = T(xs1)
@@ -113,11 +113,11 @@ Calculate non-oscillatory spline derivatives `xs = dx/ds` by averaging adjacent
 segment slopes, using end-segment slopes at endpoints and segment joints.
 Fortran: `SPLINA` (spline.f)
 """
-function spline_averaged!(xs::AbstractVector{T}, x::AbstractVector{T}, s::AbstractVector{T}) where {T}
+function spline_averaged!(xs::AbstractVector{V}, x::AbstractVector{V}, s::AbstractVector{T}) where {V,T}
     n = length(s)
     lend = true
-    xs1 = zero(T)
-    xs2 = zero(T)
+    xs1 = zero(V)
+    xs2 = zero(V)
     @inbounds for i in 1:(n - 1)
         ds = s[i + 1] - s[i]
         if ds == zero(T)
@@ -147,7 +147,7 @@ and right-hand side `d`. Replaces `d` with the solution and overwrites `a` and `
 Fortran: `TRISOL` (spline.f)
 """
 function tridiagonal_solve!(a::AbstractVector{T}, b::AbstractVector{T},
-                            c::AbstractVector{T}, d::AbstractVector{T}) where {T}
+                            c::AbstractVector{T}, d::AbstractVector) where {T}
     kk = length(d)
     @inbounds for k in 2:kk
         km = k - 1
@@ -172,7 +172,7 @@ end
 Evaluate the cubic spline `x(ss)` using previously computed derivatives `xs`.
 Fortran: `SEVAL` (spline.f)
 """
-function spline_eval(ss::Real, x::AbstractVector{T}, xs::AbstractVector{T},
+function spline_eval(ss::Real, x::AbstractVector, xs::AbstractVector,
                      s::AbstractVector{T}) where {T}
     n = length(s)
     ss_t = T(ss)
@@ -203,7 +203,7 @@ end
 Evaluate the first derivative `dx/ds` of the cubic spline at `s = ss`.
 Fortran: `DEVAL` (spline.f)
 """
-function spline_deriv(ss::Real, x::AbstractVector{T}, xs::AbstractVector{T},
+function spline_deriv(ss::Real, x::AbstractVector, xs::AbstractVector,
                       s::AbstractVector{T}) where {T}
     n = length(s)
     ss_t = T(ss)
@@ -236,7 +236,7 @@ end
 Evaluate the second derivative `d2x/ds2` of the cubic spline at `s = ss`.
 Fortran: `D2VAL` (spline.f)
 """
-function spline_deriv2(ss::Real, x::AbstractVector{T}, xs::AbstractVector{T},
+function spline_deriv2(ss::Real, x::AbstractVector, xs::AbstractVector,
                        s::AbstractVector{T}) where {T}
     n = length(s)
     ss_t = T(ss)
@@ -411,7 +411,7 @@ duplicate consecutive `s` values and using zero third-derivative end conditions 
 segment.
 Fortran: `SEGSPL` (spline.f)
 """
-function segmented_spline!(xs::AbstractVector{T}, x::AbstractVector{T}, s::AbstractVector{T}) where {T}
+function segmented_spline!(xs::AbstractVector, x::AbstractVector, s::AbstractVector{T}) where {T}
     n = length(s)
     if s[1] == s[2]
         throw(ArgumentError("segmented_spline!: first input point duplicated"))

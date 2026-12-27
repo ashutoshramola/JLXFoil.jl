@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Windows only. Repeats the routine tests with the port using the same math library as the Fortran.
-# usage: julia test/strict.jl [spline panel ... | random FIRST LAST]
+# usage: julia test/strict.jl [spline panel design ... | random FIRST LAST]
 module XFoil
-for f in ("fortran_math", "types", "spline", "linsolve", "closures", "geometry", "panel", "blsys", "marching", "newton", "operating_point", "api")
+for f in ("fortran_math", "types", "spline", "linsolve", "closures", "geometry", "contour", "flap", "shape", "panel", "blsys", "marching", "newton", "operating_point", "api")
     include(joinpath(@__DIR__, "..", "src", f * ".jl"))
     f == "fortran_math" && include("samemath.jl")
 end
@@ -10,9 +10,10 @@ end
 include("fortran.jl")
 include("routines.jl")
 include("random.jl")
+include("design_fortran.jl")
 lib = FortranRef.load("dp")
 @testset "same math library" begin
-    for f in ROUTINE_TESTS
+    for f in (ROUTINE_TESTS..., test_design)
         isempty(ARGS) || String(nameof(f))[6:end] in ARGS || continue
         f(lib)
     end

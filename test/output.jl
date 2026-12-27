@@ -78,7 +78,7 @@ end
     points = polar!(restart!(sol), 0:0.5:10)
     failed = polar!(sol, 11:12; iterations = 1)
     cl_points = polar!(Solver(naca_airfoil(2412); reynolds = 1e6, re_type = 2), 2:3)
-    for size in ((24, 80), (24, 100), (60, 200), (5, 30)), x in (sol.airfoil, sol, sol.settings, point, points, failed, points[1:0], surface(sol), boundary_layer(sol))
+    for size in ((24, 80), (24, 100), (60, 200), (5, 30)), x in (sol.airfoil, sol, sol.settings, point, points, failed, points[1:0], pressures(sol), boundary_layer(sol))
         text = terminal(x; size)
         @test maximum(length, split(text, "\n")) <= max(size[2], 80) && !endswith(text, "\n")
         @test count('\n', text) + 1 <= max(size[1] - 2, 29)      # room for the prompt
@@ -92,14 +92,14 @@ end
     @test repr(point) == "alpha 4.0°  CL 0.7146  CD 0.00693  Cm -0.0573  xtr 0.398/1.0"
     # numbers that are not a solution are marked
 @test !solve_alpha!(sol, 14; iterations = 1).converged
-@test all(x -> occursin("NOT CONVERGED", terminal(x)), (surface(sol), boundary_layer(sol)))
+@test all(x -> occursin("NOT CONVERGED", terminal(x)), (pressures(sol), boundary_layer(sol)))
 @test_logs (:warn, r"did not converge") sprint(save_boundary_layer, sol)
 @test_logs (:warn, r"did not converge") sprint(save_pressures, sol)
 solve_alpha!(restart!(sol), 4)
 restart!(sol)
-@test !any(x -> occursin("NOT CONVERGED", terminal(x)), (surface(sol), boundary_layer(sol)))
+@test !any(x -> occursin("NOT CONVERGED", terminal(x)), (pressures(sol), boundary_layer(sol)))
 @test_logs sprint(save_boundary_layer, sol)
-p = surface(sol)
+p = pressures(sol)
 @test propertynames(p) == (:x, :y, :cp, :cp_inviscid) && XFoil.Tables.istable(p) && XFoil.Tables.columntable(p).cp == p.cp
 end
 

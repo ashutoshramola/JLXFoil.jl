@@ -12,7 +12,7 @@ sol = Solver(foil; reynolds = 1e6)
 solve_alpha!(sol, 4)                           # one angle of attack, in degrees
 solve_cl!(sol, 0.8)                            # the angle that gives CL = 0.8
 
-p = surface(sol)                               # p.x, p.y, p.cp, p.cp_inviscid along the airfoil
+p = pressures(sol)                               # p.x, p.y, p.cp, p.cp_inviscid along the airfoil
 b = boundary_layer(sol)                        # b.top, b.bottom and b.wake: thicknesses, H, Cf, ...
 
 save_airfoil("naca2412.dat", foil)             # files in XFOIL's formats
@@ -41,9 +41,42 @@ Results are shown as tables. This is the sweep:
  18.000  1.4704  0.07758      0.07344  -0.0147    0.014       1.000         NO
 ```
 
-`points` is an ordinary vector: `[p.cl for p in points]` or `filter(p -> p.converged, points)` work as usual. `surface`
+`points` is an ordinary vector: `[p.cl for p in points]` or `filter(p -> p.converged, points)` work as usual. `pressures`
 and the parts of `boundary_layer` can be passed to `DataFrame`, `CSV.write` and similar. An existing file is only
 overwritten with `force = true`.
+
+### Changing an airfoil
+
+These functions return a new airfoil and leave the old one as it was. Lengths are in the units of the coordinates.
+
+```julia
+flapped = deflect_flap(foil, 10; x = 0.75)            # 10 degrees down, hinge at 75 % chord, mid-thickness
+blunt   = set_te_gap(foil, 0.005; blend = 0.3)        # trailing edge gap, faded out over about 30 % chord
+round   = scale_nose_radius(foil, 1.5)                # about 1.5 times the leading edge radius
+thin    = set_thickness_camber(foil; thickness = 0.10)
+flat    = scale_thickness_camber(foil; camber = 0.5)  # half the camber
+aft     = move_thickness_camber(foil; x_thickness = 0.4)
+thickness_camber(foil)                                # largest thickness and camber, and where they are
+nose_radius(foil)
+
+solve_alpha!(Solver(flapped; reynolds = 1e6), 4)
+```
+
+### Plots
+
+Load [Plots.jl](https://docs.juliaplots.org) as well to plot results, airfoils and sweeps:
+
+```julia
+using Plots
+
+plot(sol)                                             # pressures and the airfoil
+plot(boundary_layer(sol))                             # shape parameter, friction, thicknesses, edge velocity
+plot(points; label = "NACA 2412")                     # the polar
+plot!(polar!(Solver(flapped; reynolds = 1e6), 0:2:12); label = "10° flap")
+plot(foil)
+```
+
+### Good to know
 
 Options go to `Solver` as keywords, for example `mach = 0.3`, `ncrit = 5`, `xtrip = (0.1, 0.1)` or
 `npanel = 200`. `?XFoil.Settings` lists them all. Leave out `reynolds` for inviscid flow.
@@ -115,8 +148,8 @@ number of panels. See `benchmark/`.
 
 ## Not included
 
-Plotting, the interactive menus, inverse design, geometry editing, flaps, and reading polar files.
-[docs/PARITY.md](docs/PARITY.md) goes through every XFOIL command.
+The interactive menus, inverse design, flap hinge moments, moving single points of an airfoil, and reading polar files.
+[docs/PARITY.md](docs/PARITY.md) goes through XFOIL's commands.
 
 ## Working on it
 

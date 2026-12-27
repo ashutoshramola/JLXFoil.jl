@@ -180,7 +180,7 @@ Write x and the pressure coefficient of the last point along the airfoil. Fortra
 save_pressures(path::AbstractString, sol; force = false) = save(io -> save_pressures(io, sol), path, force)
 
 function save_pressures(io::IO, sol::Solver)
-    c = surface(sol)
+    c = pressures(sol)
     warn_unconverged(sol)
     println(io, "#      x          Cp  ")
     for i in eachindex(c.x)

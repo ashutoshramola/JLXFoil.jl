@@ -3,8 +3,8 @@
 The commands of XFOIL 6.97's menus, grouped by purpose. Commands that only move between menus or change how
 something is drawn (undo, zoom, window size, axis limits, hardcopy, names) are left out.
 
-**In short:** the analysis itself is complete: every point XFOIL can solve can be solved here, except `CLI`. Hinge
-moments, velocities off the surface, design, geometry editing and plotting are not ported.
+**In short:** the analysis is complete: every kind of operating point XFOIL offers is here, except `CLI`. The common shape changes (flap, trailing edge gap, nose radius, thickness, camber) and plots are there too. Hinge moments,
+velocities off the surface, inverse design and editing single points are not ported.
 
 ## Analysis (OPER menu): ported
 
@@ -19,7 +19,7 @@ moments, velocities off the surface, design, geometry editing and plotting are n
 | `ITER` | `max_iterations`, or `iterations` in each call |
 | `VPAR`: `N`, `XTR`, `VACC`, `INIT` | `ncrit`, `xtrip`, `vaccel`, `restart!` |
 | `DAMP` (second amplification model) | `amplification_model = 1` |
-| `CPX`, `CPMN`, `CPWR` (pressures) | `surface(sol)`, `minimum(surface(sol).cp)`, `save_pressures` |
+| `CPX`, `CPMN`, `CPWR` (pressures) | `pressures(sol)`, `save_pressures`; for `CPMN`, `minimum(pressures(sol).cp)` covers the airfoil but not the wake |
 | `BL`, `VPLO`, `UE`, `DUMP` (thicknesses, H, Cf, N, edge velocity) | `boundary_layer(sol)`, `save_boundary_layer` |
 | `PACC`, `PWRT` (polar files) | `save_polar`, after the sweep instead of during it |
 | `SAVE`, `PSAV` (coordinate files) | `save_airfoil`; without a name line if the name is empty |
@@ -34,7 +34,7 @@ moments, velocities off the surface, design, geometry editing and plotting are n
 | XFOIL | What exists |
 |---|---|
 | `VPLO`: dissipation, shear stress coefficient | the arrays `dissipation` and `ctau` in `sol.bl`, by station |
-| `CPV` (pressure vectors) | `surface(sol)` |
+| `CPV` (pressure vectors) | `pressures(sol)` |
 | `PCOP` (use the points as panels) | `XFoil.panels_from_points`, not exported |
 | `VPAR`: `LAG`, `GB`, `CTR`, `CFAC`, `REST` (model constants) | `XFoil.BLConstants`, no setting |
 | Sonic Cp shown on plots | `sol.op.cp_sonic` |
@@ -50,12 +50,34 @@ moments, velocities off the surface, design, geometry editing and plotting are n
 | `RGET`, `RDEL`, `CREF`, `FREF` | reference data for comparison |
 | `WDEF`, `RDEF` | save and read settings |
 
+## Changing the shape (GDES menu): ported
+
+| XFOIL | Here |
+|---|---|
+| `FLAP` | `deflect_flap` |
+| `TGAP` | `set_te_gap` |
+| `LERA` | `scale_nose_radius`, `nose_radius` |
+| `TFAC`, `TSET` | `scale_thickness_camber`, `set_thickness_camber` |
+| `HIGH` | `move_thickness_camber` |
+| thickness and camber printed by `TFAC`, `TSET`, `HIGH` | `thickness_camber` |
+
+These give XFOIL's results for ordinary airfoils and changes, except where XFOIL's own result is wrong:
+
+- Thickness and camber are measured from the chord line, so an inclined or moved airfoil has the same values. XFOIL measures them in x and y.
+- `FLAP` can fold a surface the wrong way (NACA 2412, hinge at 0.9, 20° up), which makes the outline cross itself, and it can
+  mistake a hinge just outside the airfoil for one inside. Here the ends are put in order, and a flap that cannot work is refused.
+- `TGAP` misses the requested gap if the trailing edge was closed or is slanted.
+- `HIGH` leaves waves at the nose: moving the camber peak of a NACA 4412 from 0.40 to 0.45 changes its nose radius from 0.014 to
+  0.0002. Here each point takes the camber and thickness the airfoil had at the corresponding place, and the radius stays 0.014.
+  Behind 5 % chord both agree within 0.00004.
+
 ## Geometry and design: missing
 
 | XFOIL | Purpose |
 |---|---|
 | `ISAV`, `MSAV`, `USAV`, `DELI` | write coordinates in other formats |
-| `GDES`: `FLAP`, `TGAP`, `LERA`, `TFAC`, `TSET`, `HIGH`, `CAMB`, `SCAL`, `LINS`, `TRAN`, `ADEG`, `ARAD`, `DERO` | deflect a flap; change gap, nose radius, thickness, camber, scale, position, angle |
+| `GDES`: `CAMB` | edit the camber line, or add camber from a load distribution |
+| `GDES`: `SCAL`, `LINS`, `TRAN`, `ADEG`, `ARAD`, `DERO` | scale, move or rotate: build a new `Airfoil(name, x, y)` from changed coordinates |
 | `GDES`: `ADDP`, `MOVP`, `DELP`, `CORN`, `CADD`, `MODI`, `SYMM`; `HALF` | add, move or remove points, or redraw the contour |
 | `GDES`: `CLIS`, `CANG`, `DIST` | list curvatures and corner angles, measure distances |
 | `INTE`, `INTX` | blend two airfoils |
@@ -63,9 +85,10 @@ moments, velocities off the surface, design, geometry editing and plotting are n
 | `MDES` | full inverse design by conformal mapping |
 | `QDES` | mixed inverse design by panel method |
 
-## Plotting: missing
+## Plotting: with Plots.jl
 
-`surface(sol)`, `boundary_layer(sol)` and the vector returned by `polar!` hold the numbers, for use with any Julia plotting package.
+`plot` works on an airfoil, a solver, `pressures(sol)`, `boundary_layer(sol)` and the points of a sweep. Not there: pressure
+vectors (`CPV`), the sonic pressure line, and reference data on the same plot.
 
 ## Here, but not in XFOIL
 
@@ -78,6 +101,5 @@ moments, velocities off the surface, design, geometry editing and plotting are n
 
 ## Suggested order for the gaps
 
-1. Flap, trailing edge gap, thickness and camber changes: self-contained geometry routines.
-2. Plot recipes as an optional extension.
-3. Inverse design: `MDES` and `QDES` are separate solvers and a project of their own.
+1. Flap hinge moments (`FMOM`) and reading polar files (`PGET`): small.
+2. Inverse design: `MDES` and `QDES` are separate solvers and a project of their own.

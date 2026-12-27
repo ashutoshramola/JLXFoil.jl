@@ -26,7 +26,7 @@ end
     end
     @test_throws ArgumentError solve_alpha!(sol, 2; iterations = 0)
     @test_throws ArgumentError polar!(sol, 0:2; max_failures = 0)
-    @test_throws ArgumentError surface(sol)
+    @test_throws ArgumentError pressures(sol)
     @test_throws ArgumentError iterate!(sol)
     @test isempty(polar!(sol, Float64[]))
     # an iterator that can be read only once
@@ -140,22 +140,22 @@ end
     solve_alpha!(sol, 4)
     sol.settings.npanel = 200
     solve_alpha!(sol, 4)
-    @test length(surface(sol).x) == 200
+    @test length(pressures(sol).x) == 200
     # the last solved pressures stay available until the next point
     sol = viscous()
     solve_alpha!(sol, 4)
-    cp = surface(sol).cp
+    cp = pressures(sol).cp
     sol.settings.npanel = 200
     polar!(sol, Float64[])
     @test_throws ArgumentError iterate!(sol)
-    @test surface(sol).cp == cp
+    @test pressures(sol).cp == cp
     sol = Solver(FOIL)
     solve_alpha!(sol, 4)
-    cp = surface(sol).cp
+    cp = pressures(sol).cp
     set_reynolds!(sol, 1e6)
-    @test surface(sol).cp == cp
+    @test pressures(sol).cp == cp
     solve_alpha!(sol, 4)
-    @test surface(sol).cp != cp == surface(Solver(FOIL) |> s -> (solve_alpha!(s, 4); s)).cp
+    @test pressures(sol).cp != cp == pressures(Solver(FOIL) |> s -> (solve_alpha!(s, 4); s)).cp
     @test solve_alpha!(set_reynolds!(sol, 0), 4).cd == 0
     @test solve_alpha!(Solver(FOIL, Settings{Float64}(reynolds = 1e6)), 4).cd > 0
     # solvers made from the same settings stay independent

@@ -86,7 +86,7 @@ function Base.show(io::IO, ::MIME"text/plain", l::LayerProfiles)
     end
 end
 
-# so that DataFrame(surface(sol)), CSV.write and similar work
+# so that DataFrame(pressures(sol)), CSV.write and similar work
 Tables.istable(::Type{<:Profile}) = true
 Tables.columnaccess(::Type{<:Profile}) = true
 Tables.columns(p::Profile) = getfield(p, :columns)

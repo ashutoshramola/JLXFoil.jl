@@ -37,7 +37,7 @@ include("fortran.jl")
         @test r.converged
         @test r.cl ≈ 0.71459 atol = 1e-4
         @test solve_cl!(restart!(sol), 0.7).cl ≈ 0.7 atol = 1e-6
-        @test length(surface(sol).cp) == length(surface(sol).x) == 160
+        @test length(pressures(sol).cp) == length(pressures(sol).x) == 160
         @test solve_alpha!(set_reynolds!(sol, 0), 4).cl ≈ 0.73757 atol = 1e-4
         @test_throws ArgumentError set_mach!(sol, 1.2)
         @test_throws ArgumentError naca_airfoil(23112)
@@ -55,6 +55,9 @@ include("fortran.jl")
     @testset "output" begin
         include("output.jl")
     end
+
+    include("design.jl")
+    include("plots.jl")
 
     # Needs reference/build (see reference/README.md)
     if FortranRef.available()
@@ -78,6 +81,8 @@ include("fortran.jl")
         @testset "public results against the Fortran" begin
             test_public(lib)
         end
+        include("design_fortran.jl")
+        test_design(lib)
         @testset "files against the Fortran" begin
             test_files(lib)
         end

@@ -300,12 +300,12 @@ Base.propertynames(p::Profile) = propertynames(getfield(p, :columns))
 doubt(sol) = sol.valid.solved_converged ? "" : ", NOT CONVERGED"
 
 """
-    surface(sol) -> (; x, y, cp, cp_inviscid)
+    pressures(sol) -> (; x, y, cp, cp_inviscid)
 
 Panel nodes and pressure coefficients on the airfoil for the last point solved, from the trailing edge over the
 top, around the nose and back along the bottom.
 """
-function surface(sol::Solver)
+function pressures(sol::Solver)
     sol.valid.solved || throw(ArgumentError("no point has been solved yet"))
     r, inv = 1:sol.panels.n, sol.inviscid
     cp = sol.valid.solved_viscous ? inv.cp_visc[r] : inv.cp_inv[r]

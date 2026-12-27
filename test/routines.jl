@@ -326,7 +326,7 @@ function test_public(l)
         s = settings(; kw...)
         fortran_point!(l, s, 4415, 5.0; iterations = s.viscous ? 20 : 0)
         sol = X.Solver(X.naca_airfoil(4415), s)
-        r, c, n = X.solve_alpha!(sol, 5.0), X.surface(sol), sol.panels.n
+        r, c, n = X.solve_alpha!(sol, 5.0), X.pressures(sol), sol.panels.n
         @test r.converged
         @test abs(r.cl - l[:CL]) < 1e-9 && abs(r.cm - l[:CM]) < 1e-9 && abs(r.cd_pressure - l[:CDP]) < 1e-9
         @test r.mach == l[:MINF]

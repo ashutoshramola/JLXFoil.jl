@@ -108,6 +108,21 @@ DILW quirk: the first term of `RCD_HK` should be `+1.10`, not `-1.10`. `correcte
 
 `make_panels` builds plain vectors first, because corners can add nodes, then creates `Panels{T}(n)`.
 
+## Shape changes: src/contour.jl, src/shape.jl, src/flap.jl (xgdes.f, xgeom.f, xtcam.f, sort.f)
+
+These files are written for Julia instead of translated, so the rules on names and term order above do not apply. Points
+are complex numbers and a `Spline` is called like a function. `Contour` is XFOIL's buffer airfoil. The tests require the same points
+as the Fortran within 1e-9, except for the improvements listed in PARITY.md.
+
+| Julia | Fortran |
+|---|---|
+| `opposite` | SOPPS |
+| `deflect_flap`; `break_points`, `surfaces_at`, `merge_short_segments!` | FLAP; SSS, GETXYF, SCHECK |
+| `set_te_gap` | TGAP |
+| `scale_nose_radius`, `nose_radius` | LERAD, LERSCL |
+| `thickness_camber`, `scale_thickness_camber`, `set_thickness_camber`, `move_thickness_camber` | TCBUF, TCSCAL and THKCAM, TCSET, HIPNT |
+| `camber_and_thickness`, `peak`, `leftmost`, `in_order` | GETCAM, GETMAX, XLFIND, SORTOL |
+
 ## src/panel.jl (xpanel.f)
 
 | Julia | Fortran |
