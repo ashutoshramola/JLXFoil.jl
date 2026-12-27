@@ -148,7 +148,7 @@ end
 
 One step of Newton's method for the boundary layer and the outer flow. `inviscid` holds the speeds without a boundary layer as
 complex numbers, with the derivative by the angle of attack as the imaginary part. Returns the new angle and lift, and how
-much the states changed (root mean square, relative).
+much the states changed (root mean square, relative), `NaN` if the equations have no solution.
 """
 function newton_step!(system::NewtonSystem{T}, l::Layer{T}, settings, given, cl, inviscid, response) where {T}
     (; states, stagnation) = l
@@ -177,7 +177,9 @@ function newton_step!(system::NewtonSystem{T}, l::Layer{T}, settings, given, cl,
     foreach(i -> enter!(i, 2, i - 1, zero(T)), Iterators.drop(wake_nodes(l), 1))
 
     # The equations are stored with one column per station, so the transposed system is solved.
-    mass_changes = ldiv!(transpose(lu!(system.by_mass[:, 3, :])), system.right_side)
+    equations = system.by_mass[:, 3, :]
+    all(isfinite, equations) && all(isfinite, system.right_side) || return given, cl, T(NaN)
+    mass_changes = ldiv!(transpose(lu!(equations)), system.right_side)
     all_speed_changes = transpose(response) * mass_changes
     changes = map(everywhere) do i
         first_two = system.known[i] - SMatrix{2,2}(dot(view(system.by_mass, :, r, i), view(mass_changes, :, c)) for r in 1:2, c in 1:2)
@@ -278,5 +280,6 @@ end
 lift_mismatch(settings, given::GivenAlpha, cl, x, z, q) = lift(z, q, given.α, mach_at(settings, cl + x)) - (cl + x)
 lift_mismatch(settings, given::GivenLift, cl, x, z, q) = lift(z, q, given.α + x, mach_at(settings, given.cl)) - given.cl
 
-largest_steps(settings, ::GivenAlpha, cl) = (settings.mach_type == 2 ? max(-one(cl) / 2, -9cl / 10) : -one(cl) / 2, one(cl) / 2)
+"The limits of a step, from below and above. A Mach number that follows from the lift needs a lift above 0."
+largest_steps(settings, ::GivenAlpha, cl) = (settings.mach_type == 2 && cl > 0 ? max(-one(cl) / 2, -9cl / 10) : -one(cl) / 2, one(cl) / 2)
 largest_steps(settings, ::GivenLift{T}, cl) where {T} = (-T(π) / 360, T(π) / 360)

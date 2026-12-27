@@ -37,7 +37,7 @@ end
 
 Base.copy(s::Settings{T}) where {T} = Settings{T}((getfield(s, f) for f in fieldnames(Settings))...)
 
-"Settings that change the panels, and settings that change the flow."
+"Settings that change the panels."
 const PANELING = (:npanel, :bunching, :te_density, :refine_density, :refine_top, :refine_bottom)
 
 "Throws an `ArgumentError` for settings that have no meaning."

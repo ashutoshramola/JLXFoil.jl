@@ -139,9 +139,13 @@ end
 
 # ---- With a boundary layer ----
 
+"Whether a wake was traced for this angle of attack."
+fits(::Nothing, α) = false
+fits(wake::Wake, α) = abs(α - wake.α) <= 1e-5
+
 "Trace the wake again if the angle of attack has changed, and give the boundary layer its new shape."
 function wake_for!(sol::Solver{T}, α) where {T}
-    if sol.wake === nothing || !(abs(α - sol.wake.α) <= T(1e-5))
+    if !fits(sol.wake, α)
         sol.wake = Wake(potential_flow!(sol), α, sol.settings.wake_length)
         sol.layer === nothing || follow_wake!(sol.layer, sol.wake)
     end
@@ -155,12 +159,11 @@ Solve for the boundary layer and the outer flow together, starting from the pres
 """
 function solve_viscous!(sol::Solver{T}, given, cl, iterations) where {T}
     wake = wake_for!(sol, given.α)
-    unit_speeds = [sol.potential.speeds; wake.speeds]
-    inviscid(given) = unit_speeds .* cis(-given.α)
+    inviscid(given) = [sol.potential.speeds; sol.wake.speeds] .* cis(-given.α)
     if sol.layer === nothing
         layer = Layer(sol.panels, sol.settings, wake, real.(inviscid(given)))
         sol.layer = march!(layer, Conditions(sol.settings, reference_lift(given, cl)), GivenSpeed)
-        length(sol.system.known) == length(unit_speeds) || (sol.system = NewtonSystem{T}(length(unit_speeds)))
+        length(sol.system.known) == length(layer.states) || (sol.system = NewtonSystem{T}(length(layer.states)))
     end
     (; layer, system) = sol
 
@@ -170,8 +173,13 @@ function solve_viscous!(sol::Solver{T}, given, cl, iterations) where {T}
         move_stagnation!(layer)
         surface = [speed(layer, i) for i in 1:length(sol.panels)]
         cl = lift(nodes(sol.panels), surface, given.α, mach_at(sol.settings, reference_lift(given, cl)))
-        change < T(1e-4) && return given, cl, true, k
         isfinite(change) || return given, cl, false, k
+        # If the lift is given, the angle changes, and the wake with it. That can wait until the solution is close.
+        if !fits(wake, given.α)
+            change < T(1e-2) && (wake = wake_for!(sol, given.α))
+        elseif change < T(1e-4)
+            return given, cl, true, k
+        end
     end
     return given, cl, false, iterations
 end

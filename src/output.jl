@@ -31,14 +31,12 @@ Boundary layer of the last viscous point. Each part has these columns, ordered d
 """
 function boundary_layer(sol::Solver)
     layer = need_layer(sol)
-    profile(title, nodes, sign) = begin
+    profile(title, nodes) = begin
         rows = [node_values(sol.point, i) for i in nodes]
         names = (:x, :y, :s, :ue, :dstar, :theta, :h, :cf, :n)
-        from_stagnation(r) = merge(r, (; ue = sign * r.ue, s = distance(layer, r.node)))
-        columns = map(name -> [getproperty(from_stagnation(r), name) for r in rows], names)
-        Profile(title * doubt(sol), NamedTuple{names}(columns))
+        Profile(title * doubt(sol), NamedTuple{names}(map(name -> getproperty.(rows, name), names)))
     end
-    return LayerProfiles(profile("Top side", side(layer, 1), 1), profile("Bottom side", side(layer, 2), -1), profile("Wake", wake_nodes(layer), -1))
+    return LayerProfiles(profile("Top side", side(layer, 1)), profile("Bottom side", side(layer, 2)), profile("Wake", wake_nodes(layer)))
 end
 
 function need_layer(sol::Solver)
@@ -47,12 +45,12 @@ function need_layer(sol::Solver)
     return sol.point.layer
 end
 
-"The boundary layer at a node. `ue` is the compressible speed, positive in the direction of the upper side."
+"The boundary layer at a node. `s` is the distance from the stagnation point."
 function node_values((; layer, flow)::Point{T}, i) where {T}
     q = layer.states[i]
     b = station(regime(layer, i), flow, q, distance(layer, i), layer.dead_air[i])
     z = i <= length(layer.panels) ? nodes(layer.panels)[i] : layer.wake[i-length(layer.panels)]
-    return (; node = i, x = real(z), y = imag(z), s = layer.s[i], ue = orientation(layer, i) * b.u, dstar = q.δ, theta = q.θ,
+    return (; x = real(z), y = imag(z), s = b.x, ue = b.u, dstar = q.δ, theta = q.θ,
             h = kinematic_shape(q.δ / q.θ, b.m), cf = b.density * b.u^2 * b.cf, n = regime(layer, i) isa Laminar ? q.shear : T(NaN))
 end
 
@@ -168,12 +166,13 @@ speed (negative on the bottom), thicknesses, friction and shape parameter, then 
 save_boundary_layer(path::AbstractString, sol; force = false) = save(io -> save_boundary_layer(io, sol), path, force)
 
 function save_boundary_layer(io::IO, sol::Solver)
-    need_layer(sol)
+    layer = need_layer(sol)
     warn_unconverged(sol)
+    bottom = side(layer, 2)
     println(io, "#    s        x        y     Ue/Vinf    Dstar     Theta      Cf       H")
     for i in eachindex(sol.point.speeds)
-        (; s, x, y, ue, dstar, theta, cf, h) = node_values(sol.point, i)
-        println(io, " ", fixed(s, 9, 5), fixed(x, 9, 5), fixed(y, 9, 5), fixed(ue, 9, 5),
+        (; x, y, ue, dstar, theta, cf, h) = node_values(sol.point, i)
+        println(io, " ", fixed(layer.s[i], 9, 5), fixed(x, 9, 5), fixed(y, 9, 5), fixed(i in bottom ? -ue : ue, 9, 5),
                 fixed(dstar, 10, 6), fixed(theta, 10, 6), fixed(cf, 10, 6), fixed(h, 10, 3))
     end
 end

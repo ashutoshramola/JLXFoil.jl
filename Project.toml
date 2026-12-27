@@ -17,20 +17,23 @@ RecipesBase = "3cdcf5f2-1ef4-517c-9805-6587b60abb01"
 XFoilRecipesBaseExt = "RecipesBase"
 
 [compat]
-ForwardDiff = "1.5.1"
-LinearAlgebra = "1.13.0"
-PrettyTables = "3.5.1"
+ForwardDiff = "0.10.36, 1"
+LinearAlgebra = "1"
+Logging = "1"
+PrettyTables = "3"
 Printf = "1"
+Random = "1"
 RecipesBase = "1"
-StaticArrays = "1.9.27"
+StaticArrays = "1.9"
 Tables = "1"
+Test = "1"
 julia = "1.10"
 
 [extras]
-Libdl = "8f399da3-3557-5675-b5ff-fb832c97cbdb"
+Logging = "56ddb016-857b-54e1-b83d-db4d58db5568"
 Random = "9a3f8284-a2c9-5f02-9a11-845980a1fd5c"
 RecipesBase = "3cdcf5f2-1ef4-517c-9805-6587b60abb01"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 
 [targets]
-test = ["Libdl", "Random", "RecipesBase", "Test"]
+test = ["Logging", "Random", "RecipesBase", "Test"]

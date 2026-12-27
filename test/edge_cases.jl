@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# What a user gets for unusual input. Needs no Fortran.
+# What a user gets for unusual input.
 const FOIL = naca_airfoil(2412)
 viscous(; kw...) = Solver(FOIL; reynolds = 1e6, kw...)
 same(a, b; atol = 1e-9) = a.converged && b.converged && isapprox(a.cl, b.cl; atol) && isapprox(a.cd, b.cd; atol)

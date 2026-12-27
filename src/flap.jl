@@ -101,7 +101,7 @@ function break_points(curve::Spline{T}, s, fold, hinge, side) where {T}
     end
     for _ in 1:10
         minimum(s -> abs(curve(s) - hinge), ends) <= tol && return s, s
-        curve(ends[1]) == curve(ends[2]) && return Tuple(ends)
+        half > T(0.01) && curve(ends[1]) == curve(ends[2]) && return Tuple(ends)     # no direction between them
         error, slopes = linearize(mismatch, ends)
         step = clamp.(-(slopes \ error), -longest, longest)
         ends += step
