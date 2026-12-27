@@ -144,13 +144,13 @@ function transition_point(l::Layer, flow, k)
 end
 
 """
-    newton_step!(system, layer, settings, given, cl, inviscid, response) -> given, cl, change
+    newton_step!(system, layer, settings, given, cl, inviscid, response; portion = 1) -> given, cl, change
 
 One step of Newton's method for the boundary layer and the outer flow. `inviscid` holds the speeds without a boundary layer as
 complex numbers, with the derivative by the angle of attack as the imaginary part. Returns the new angle and lift, and how
 much the states changed (root mean square, relative), `NaN` if the equations have no solution.
 """
-function newton_step!(system::NewtonSystem{T}, l::Layer{T}, settings, given, cl, inviscid, response) where {T}
+function newton_step!(system::NewtonSystem{T}, l::Layer{T}, settings, given, cl, inviscid, response; portion = 1) where {T}
     (; states, stagnation) = l
     reference = reference_lift(given, cl)
     flow = Conditions(settings, reference)
@@ -188,7 +188,7 @@ function newton_step!(system::NewtonSystem{T}, l::Layer{T}, settings, given, cl,
         speeds = SVector(all_speed_changes[i, 1], all_speed_changes[i, 2]) + speed_changes[i]
         [first_two; -orientation(l, i) .* SVector(mass_changes[i, 1], mass_changes[i, 2])'; orientation(l, i) .* speeds']
     end
-    return apply!(l, flow, settings, given, cl, changes)
+    return apply!(l, flow, settings, given, cl, changes, portion)
 end
 
 speeds_by_unknown(::GivenAlpha, inviscid) = zero(real(inviscid))
@@ -233,7 +233,7 @@ end
 Change the states by the solution of Newton's equations. `changes` holds, for each node, the changes of shear, momentum
 thickness, mass defect and speed: a fixed part, and a part for each unit of change of the unknown lift or angle.
 """
-function apply!(l::Layer{T}, flow, settings, given, cl, changes) where {T}
+function apply!(l::Layer{T}, flow, settings, given, cl, changes, portion) where {T}
     unknown, damping = step_of_unknown(l, settings, given, cl, changes)
     steps = map(l.states, changes) do q, change
         shear, θ, mass, u = change * SVector(one(T), unknown)
@@ -248,6 +248,7 @@ function apply!(l::Layer{T}, flow, settings, given, cl, changes) where {T}
         damping = min(damping, minimum(r -> r > 0 ? T(1.5) / r : r < 0 ? T(-0.5) / r : T(Inf), relative))
     end
 
+    damping *= T(portion)
     for (i, (q, step)) in enumerate(zip(l.states, steps))
         turbulent = is_turbulent(l, i) || i > length(l.panels)
         l.states[i] = sensible(q + damping * step, flow, l.dead_air[i], i > length(l.panels), turbulent ? T(0.25) : T(Inf))

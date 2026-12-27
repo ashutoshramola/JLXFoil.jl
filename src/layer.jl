@@ -57,6 +57,9 @@ mutable struct Layer{T<:Real}
     turbulent_from::NTuple{2,Int}
 end
 
+"A layer whose states can be changed without changing those of `l`."
+Base.copy(l::Layer) = Layer(l.panels, copy(l.states), l.trips, l.s, l.dead_air, l.wake, l.stagnation, l.turbulent_from)
+
 function Layer(panels::Panels{T}, settings, wake, speeds) where {T}
     states = [LayerState(zero(T), zero(T), zero(T), max(abs(q), T(MIN_SPEED))) for q in speeds]
     stagnation = Stagnation(panels.outline.curve.s, speeds[1:length(panels)])
@@ -216,7 +219,13 @@ end
 end
 
 function prescribe(rule::NearPresent{T}, link::Union{Transitions,Continues}, k, q, y, slopes) where {T}
-    k == 1 && (rule = NearPresent(y[4], isnan(rule.hk) || is_turbulent(link) ? y[5] : rule.hk, zero(T)))
+    if k == 1
+        # `rule.hk` is for a node that was turbulent and is laminar now, unless its state is a solution already: then the transition
+        # is just behind it.
+        keeps_shape = isnan(rule.hk) || is_turbulent(link) ||
+                      largest_change(rule, link, q, newton_step(y, slopes, slopes[5, :], zero(T))) < T(0.01)
+        rule = NearPresent(y[4], keeps_shape ? y[5] : rule.hk, zero(T))
+    end
     (; u, hk) = rule
     if k <= 15
         answer = solve_small([slopes[SOneTo(3), :]; slopes[5, :]'], SVector{4,T}(0, 0, 0, 1))      # to a change of hk by 1

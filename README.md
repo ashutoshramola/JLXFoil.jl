@@ -108,8 +108,8 @@ julia --project=examples examples/explore.jl 4415
 Options go to `Solver` as keywords, for example `mach = 0.3`, `ncrit = 5`, `xtrip = (0.1, 0.1)` or
 `npanel = 200`. `?XFoil.Settings` lists them all. Leave out `reynolds` for inviscid flow.
 
-A point that does not converge has `converged == false`. Its numbers are not a solution, although it was tried twice: from
-the boundary layer of the point before, and from scratch. Often it helps to solve a neighbouring angle first, or to go on with `iterate!`.
+A point that does not converge has `converged == false`, and its numbers are not a solution. The solver has then tried everything it knows: the
+boundary layer of the point before, a start from scratch, smaller steps, and the solutions of neighbouring angles. Sometimes `iterate!` still helps.
 
 With `re_type` or `mach_type` 2 the Reynolds or Mach number follows the lift, so points with a negative lift do not converge.
 
@@ -140,9 +140,9 @@ end
 | Original XFOIL 6.97, 13 polars | CL within 1e-7, CD within 1e-8; every point that converges there converges here |
 | Original XFOIL 6.97, 1683 random points | CL within 1e-6, CD within 2e-7 where both converge to the same solution |
 
-The differences to the measurements are those of the method: XFOIL has them too. Of the random points, which include very difficult ones, 1188 converge in both
-programs, 191 only here, 30 only in XFOIL and 274 in neither. In one of them the flow has two solutions with the same lift, before and after stall, and the
-programs arrive at different ones. `validation/run.jl fortran cases=1:561` repeats this. The report covers the first 60 cases.
+The differences to the measurements are those of the method: XFOIL has them too. Of the random points, which include very difficult ones, 1211 converge in both
+programs, 241 only here, 7 only in XFOIL and 224 in neither. XFOIL arrives at the same result in 213 of the 241 if it comes from a neighbouring angle.
+Two of the flows have several solutions, and the programs arrive at different ones. `validation/run.jl fortran cases=1:561` repeats this. The report covers the first 60 cases.
 
 XFOIL is normally built in single precision, which changes CL by up to 0.0009 and CD by up to 0.00005 on these polars. The comparison uses a double precision
 build. `Float32` works here too: `naca_airfoil(2412; T = Float32)`.

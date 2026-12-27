@@ -114,16 +114,19 @@ function fortran(io; cases = 1:60)
 
     FortranRef.available() || return println(io, "The other comparisons need the Fortran library (`reference/build.jl`).\n")
     l = FortranRef.load("dp")
-    pairs, counts = with_logger(() -> compare_random(l, cases), NullLogger())
+    pairs, only_here, counts = with_logger(() -> compare_random(l, cases), NullLogger())
     agree(p) = within(p.difference, LIMITS)
     different, pairs = filter(!agree, pairs), filter(agree, pairs)
     explained = with_logger(() -> filter(p -> fortran_finds(l, p, LIMITS), different), NullLogger())
     println(io, "### Random airfoils and conditions\n\nCases $(first(cases)) to $(last(cases)), $(3length(cases)) points: Reynolds numbers from 5e4 to 5e7, Mach numbers up to 0.6, transition, panels, given angle or\ngiven lift. $(counts[:both]) points converge in both programs, $(counts[:julia]) only here, $(counts[:fortran]) only in the Fortran, $(counts[:none]) in neither.\n")
+    confirmed = with_logger(() -> count(p -> fortran_finds(l, p, LIMITS), only_here), NullLogger())
+    println(io, "In $confirmed of the $(length(only_here)) points that converge only here, the Fortran arrives at the same result if it comes from a neighbouring angle.\n")
     isempty(different) || println(io, "$(length(different)) of the points that converge in both have different results, and are not part of the table. In $(length(explained)) of them the Fortran arrives\nat the result of XFoil.jl, too, if it comes from a neighbouring angle: the flow has several solutions, or settles very slowly.\n")
     isempty(different) || table(io, ("case", "airfoil", "α Fortran", "α", "CL Fortran", "CL", "CD Fortran", "CD"), [(p.case, "NACA $(p.foil)", f(p.fortran.alpha, 3), f(p.julia.alpha, 3), f(p.fortran.cl, 4), f(p.julia.cl, 4), f(p.fortran.cd, 5), f(p.julia.cd, 5)) for p in different])
     of(q, part) = sort([p.difference[q] for p in pairs])[ceil(Int, part * length(pairs))]
     table(io, ("difference", names...), [(name, (sci(of(q, part)) for q in QUANTITIES)...) for (name, part) in (("median", 0.5), ("90 %", 0.9), ("99 %", 0.99), ("largest", 1.0))])
     @test counts[:julia] >= counts[:fortran]
+    @test confirmed >= 0.75 * length(only_here)
     @testset "random cases" begin
         @test length(pairs) > length(cases)
         for p in different

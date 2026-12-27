@@ -74,6 +74,37 @@ end
     end
 end
 
+"Solves the points of a random case. Returns the solver and the results."
+function solve_case(c)
+    foil, settings, points = random_case(c)
+    sol = Solver(naca_airfoil(foil), Settings{Float64}(; settings...))
+    return sol, [kind === :alpha ? solve_alpha!(sol, value) : solve_cl!(sol, value) for (kind, value) in points]
+end
+
+@testset "points that need more than one attempt" begin
+    for c in (61, 64, 71)
+        # these go round in circles from scratch: the transition is just behind a node, or it jumps from one panel to the next
+        @test all(r -> r.converged, solve_case(c)[2])
+    end
+    # a wake that grows without limit at its end solves the equations, but its drag can be less than that of a laminar plate
+    for c in (341, 665)
+        sol, results = solve_case(c)
+        @test all(r -> !r.converged || r.cd > 2 * 1.328 / sqrt(r.reynolds), results)
+        @test !last(results).converged || XFoil.wake_fades(sol.layer)
+    end
+    sol, _ = solve_case(61)
+    i = lastindex(sol.layer.states)
+    q = sol.layer.states[i]
+    sol.layer.states[i] = XFoil.LayerState(q.shear, q.θ, 18 * q.θ, q.u)
+    @test !XFoil.wake_fades(sol.layer)
+    # attempts that do not help leave no trace: the point can be continued as if there had been none
+    sol = Solver(naca_airfoil(2412); reynolds = 1e6)
+    short = solve_alpha!(sol, 4; iterations = 1)
+    @test !short.converged
+    @test sol.layer.wake == sol.wake.nodes
+    @test iterate!(sol).cl ≈ solve_alpha!(Solver(naca_airfoil(2412); reynolds = 1e6), 4).cl
+end
+
 @testset "a difficult point is tried again from scratch" begin
     # after 90 degrees nothing of the old boundary layer is of any use
     sol = Solver(naca_airfoil(2412); reynolds = 1e6)

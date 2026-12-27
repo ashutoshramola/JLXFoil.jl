@@ -138,7 +138,7 @@ Run random cases with both programs. Returns the converged pairs with their diff
 both programs, in the Fortran only, in Julia only and in neither.
 """
 function compare_random(l, cases; extra = 3)
-    pairs, counts = [], Dict(:both => 0, :fortran => 0, :julia => 0, :none => 0)
+    pairs, only_here, counts = [], [], Dict(:both => 0, :fortran => 0, :julia => 0, :none => 0)
     for c in cases
         foil, kw, points = random_case(c)
         settings = Settings{Float64}(; kw...)
@@ -155,8 +155,10 @@ function compare_random(l, cases; extra = 3)
             j = Logging.with_logger(() -> julia_point!(sol, kind, value; extra), Logging.NullLogger())
             counts[f.converged ? (j.converged ? :both : :fortran) : (j.converged ? :julia : :none)] += 1
             d = difference(f, j)
-            d === nothing || push!(pairs, (; case = c, foil, kind, value, settings = kw, difference = d, fortran = f, julia = j))
+            point = (; case = c, foil, kind, value, settings = kw, difference = d, fortran = f, julia = j)
+            d === nothing || push!(pairs, point)
+            j.converged && !f.converged && push!(only_here, point)
         end
     end
-    return pairs, counts
+    return pairs, only_here, counts
 end

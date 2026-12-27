@@ -29,7 +29,7 @@ Base.@kwdef mutable struct Settings{T<:Real}
     wake_length::T = 1.0                    # wake length in chords
     xref::T = 0.25                          # moment reference point
     yref::T = 0.0
-    max_iterations::Int = 20                # limit for the viscous solution
+    max_iterations::Int = 20                # limit for one attempt at the viscous solution
     # gas
     gamma_gas::T = 1.4                      # ratio of the specific heats
     hvrat::T = 0.0                          # Sutherland constant / stagnation temperature. XFOIL uses 0; 0.35 is physical

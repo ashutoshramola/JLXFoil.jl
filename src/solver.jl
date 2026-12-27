@@ -101,8 +101,7 @@ end
 """
     restart!(sol)
 
-Forget the boundary layer, so the next point starts from scratch. Useful after a point fails to
-converge or before a large change of angle.
+Forget the boundary layer, so that the next point starts from scratch and does not depend on the one before.
 """
 function restart!(sol::Solver)
     sol.layer = nothing
@@ -153,11 +152,12 @@ function wake_for!(sol::Solver{T}, α) where {T}
 end
 
 """
-    solve_viscous!(sol, given, cl, iterations) -> given, cl, converged, iterations
+    solve_viscous!(sol, given, cl, iterations; portion = 1) -> given, cl, converged, iterations
 
-Solve for the boundary layer and the outer flow together, starting from the present boundary layer.
+Solve for the boundary layer and the outer flow together, starting from the present boundary layer. `portion` is the part of each step
+that is taken.
 """
-function solve_viscous!(sol::Solver{T}, given, cl, iterations) where {T}
+function solve_viscous!(sol::Solver{T}, given, cl, iterations; portion = 1) where {T}
     wake = wake_for!(sol, given.α)
     inviscid(given) = [sol.potential.speeds; sol.wake.speeds] .* cis(-given.α)
     if sol.layer === nothing
@@ -169,7 +169,7 @@ function solve_viscous!(sol::Solver{T}, given, cl, iterations) where {T}
 
     for k in 1:iterations
         march!(layer, Conditions(sol.settings, reference_lift(given, cl)), NearPresent)
-        given, cl, change = newton_step!(system, layer, sol.settings, given, cl, inviscid(given), wake.response)
+        given, cl, change = newton_step!(system, layer, sol.settings, given, cl, inviscid(given), wake.response; portion)
         move_stagnation!(layer)
         surface = [speed(layer, i) for i in 1:length(sol.panels)]
         cl = lift(nodes(sol.panels), surface, given.α, mach_at(sol.settings, reference_lift(given, cl)))
@@ -187,13 +187,13 @@ end
 # ---- Points ----
 
 "Solve a point and collect its results. `cl` is a first estimate for the lift."
-function solve_point!(sol::Solver{T}, given, cl, ok, iterations) where {T}
+function solve_point!(sol::Solver{T}, given, cl, ok, iterations; portion = 1) where {T}
     (; settings, panels) = sol
     (; viscous) = settings
     z, center = nodes(panels), complex(settings.xref, settings.yref)
     used = 0
     if viscous
-        given, cl, ok, used = solve_viscous!(sol, given, cl, iterations)
+        given, cl, ok, used = solve_viscous!(sol, given, cl, iterations; portion)
     end
     flow = Conditions(settings, reference_lift(given, cl))
     inviscid = real.(viscous ? [sol.potential.speeds; sol.wake.speeds] .* cis(-given.α) : sol.potential.speeds .* cis(-given.α))
@@ -204,7 +204,7 @@ function solve_point!(sol::Solver{T}, given, cl, ok, iterations) where {T}
     cl = real(force)
     cd = viscous ? profile_drag(sol.layer, flow) : zero(T)
     finite = isfinite(cl) && isfinite(cm) && isfinite(cd)
-    ok = ok && finite && has_lift(given, cl) && laws_hold(settings, flow, cl)
+    ok = ok && finite && has_lift(given, cl) && laws_hold(settings, flow, cl) && (!viscous || wake_fades(sol.layer))
 
     cd_pressure, transition = -imag(force), (T(NaN), T(NaN))
     if viscous && finite
@@ -216,6 +216,15 @@ function solve_point!(sol::Solver{T}, given, cl, ok, iterations) where {T}
     sol.point = Point(given, result, flow, speeds, inviscid, viscous ? sol.layer : nothing)
     finite || restart!(sol)     # nothing useful is left to start from
     return result
+end
+
+"""
+Whether the shape parameter of the wake falls towards its end, as it must. The equations have other solutions, too, in which the last part
+of the wake grows without limit. Their drag has no meaning.
+"""
+function wake_fades(l::Layer)
+    shapes = [l.states[i].δ / l.states[i].θ for i in wake_nodes(l)]
+    return last(shapes) <= 1.5 * minimum(shapes)
 end
 
 "Whether the solution has the lift that was asked for."
@@ -258,25 +267,57 @@ need_iterations(n) = n >= 1 || throw(ArgumentError("iterations must be at least 
 need_finite(x, name) = isfinite(x) || throw(ArgumentError("$name must be a finite number, got $x"))
 
 """
-Solve a point, starting from the present boundary layer. If that does not converge, start again without it: a boundary layer from a
-different flow can be a worse start than none.
+Solve a point, starting from the boundary layer of the point before if that has converged. If this fails, start again without it: a boundary
+layer from a different flow can be a worse start than none. If that does not help either, [`persist!`](@ref).
 """
 function solve!(sol::Solver, given, iterations)
     apply_settings!(sol)
+    sol.point !== nothing && !sol.point.result.converged && restart!(sol)
     given, cl, ok = solve_inviscid(sol, given)
     had_layer = sol.layer !== nothing
     result = solve_point!(sol, given, cl, ok, iterations)
-    if had_layer && sol.settings.viscous && !result.converged
-        result = solve_point!(restart!(sol), given, cl, ok, iterations)
+    # without lift there is no Mach or Reynolds number that follows it
+    if sol.settings.viscous && ok && !result.converged && (cl > 0 || !needs_lift(sol.settings))
+        had_layer && (result = solve_point!(restart!(sol), given, cl, ok, iterations))
+        result.converged || (result = persist!(sol, given, iterations))
     end
     return finish!(sol, result)
 end
 
+# Where to look for a start if a point does not converge: this far away in degrees, or in tenths of the lift coefficient.
+const NEIGHBOURS = (-1, 1, -0.25, 0.25)
+
+"""
+Try harder to solve a point that did not converge. Often the iteration jumps back and forth between two states, for example because the
+transition moves from one panel to the next and back. Smaller steps can end this. Otherwise the solution of a neighbouring point
+is a better start than none. If nothing helps, the point is left as it was, so that [`iterate!`](@ref) can continue it.
+"""
+function persist!(sol::Solver{T}, given, iterations) where {T}
+    (; point, layer, wake) = sol
+    if layer !== nothing
+        sol.layer = copy(layer)
+        result = solve_point!(sol, point.given, point.result.cl, true, 2iterations; portion = 1 // 2)
+        result.converged && return result
+    end
+    for distance in NEIGHBOURS
+        near, cl, ok = solve_inviscid(sol, moved(given, T(distance)))
+        ok && solve_point!(restart!(sol), near, cl, ok, iterations).converged || continue
+        result = solve_point!(sol, given, sol.point.result.cl, true, iterations)
+        result.converged && return result
+    end
+    sol.point, sol.layer, sol.wake = point, layer, wake
+    return point.result
+end
+
+moved(given::GivenAlpha, distance) = GivenAlpha(given.α + deg2rad(distance))
+moved(given::GivenLift, distance) = GivenLift(given.cl + distance / 10, given.α)
+
 """
     solve_alpha!(sol, alpha; iterations) -> Result
 
-Analyse the airfoil at `alpha` degrees. Starts from the previous point's boundary layer, and once more without it if this does
-not converge in the given number of iterations. To continue a point that has not converged, use [`iterate!`](@ref).
+Analyse the airfoil at `alpha` degrees. Starts from the previous point's boundary layer. If this does not converge in the given number of
+iterations, there are more attempts: from scratch, with smaller steps, and from the solutions of neighbouring angles. To continue a point
+that has not converged, use [`iterate!`](@ref).
 """
 function solve_alpha!(sol::Solver{T}, alpha::Real; iterations::Integer = sol.settings.max_iterations) where {T}
     need_finite(alpha, "alpha")

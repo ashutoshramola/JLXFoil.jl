@@ -99,7 +99,7 @@ vectors (`CPV`), the sonic pressure line, and reference data on the same plot.
 - The Lednicer file format, multi-element files without a prompt, and checks on the input.
 - The wake length (`wake_length`), which XFOIL sets in its source code.
 - A point that ends in NaN is reported and forgotten. XFOIL carries the NaN into the points that follow.
-- A difficult point is tried again without the old boundary layer, and more points converge.
+- A difficult point is tried again without the old boundary layer, with smaller steps and from neighbouring angles, and more points converge.
 - `hvrat`, the Sutherland constant XFOIL never sets.
 
 ## Suggested order for the gaps

@@ -66,7 +66,9 @@ What was changed on purpose:
 
 - The Newton equations are solved exactly. XFOIL leaves out small terms (`VACC`) to save time, and a few of its derivatives are slightly wrong, for example
   in the dissipation of the wake. This changes the way to the solution, not the solution.
-- A point that does not converge is tried once more without the old boundary layer.
+- A point that does not converge is tried again: without the old boundary layer, then with half steps, then from the solutions of neighbouring angles
+  (`persist!`). XFOIL leaves this to the user.
+- If the wake grows without limit at its end, the point counts as not converged (`wake_fades`). This solves the equations, but the drag has no meaning.
 - At a given lift the wake follows the angle. XFOIL keeps the wake of the flow without friction, so that its answer differs slightly from the one at the
   same angle.
 - If the Mach or Reynolds number depends on the lift, a point only counts as converged if they fit together. XFOIL goes on with a limit value if there
