@@ -17,10 +17,11 @@ jobs:
     name: Julia ${{ matrix.version }}, ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    continue-on-error: ${{ matrix.version != '1.13' }}      # 1.14 may fail until it is released
     strategy:
       fail-fast: false
       matrix:
-        version: ['1.13']
+        version: ['1.13', '~1.14.0-0']      # the newest 1.14, also before its release
         os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v7
