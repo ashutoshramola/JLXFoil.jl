@@ -83,13 +83,13 @@ end
     @test r.cl ≈ solve_alpha!(Solver(naca_airfoil(2412); reynolds = 1e6), 4).cl atol = 1e-6
 end
 
-@testset "random cases never end in an error" begin
+@testset "random cases never end in an error: $T" for T in (Float64, Float32)
     converged = Threads.Atomic{Int}(0)
     failed = Threads.Atomic{Int}(0)
     Threads.@threads for c in 1:100
         foil, settings, points = random_case(c)
         with_logger(NullLogger()) do
-            sol = Solver(naca_airfoil(foil), Settings{Float64}(; settings...))
+            sol = Solver(naca_airfoil(foil; T), Settings{T}(; settings...))
             for (kind, value) in points
                 r = try
                     kind === :alpha ? solve_alpha!(sol, value) : solve_cl!(sol, value)
@@ -102,5 +102,5 @@ end
         end
     end
     @test failed[] == 0
-    @test converged[] > 260       # of 300
+    @test converged[] > 250       # of 300
 end

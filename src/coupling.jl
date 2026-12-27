@@ -179,7 +179,9 @@ function newton_step!(system::NewtonSystem{T}, l::Layer{T}, settings, given, cl,
     # The equations are stored with one column per station, so the transposed system is solved.
     equations = system.by_mass[:, 3, :]
     all(isfinite, equations) && all(isfinite, system.right_side) || return given, cl, T(NaN)
-    mass_changes = ldiv!(transpose(lu!(equations)), system.right_side)
+    factors = lu!(equations; check = false)
+    issuccess(factors) || return given, cl, T(NaN)
+    mass_changes = ldiv!(transpose(factors), system.right_side)
     all_speed_changes = transpose(response) * mass_changes
     changes = map(everywhere) do i
         first_two = system.known[i] - SMatrix{2,2}(dot(view(system.by_mass, :, r, i), view(mass_changes, :, c)) for r in 1:2, c in 1:2)

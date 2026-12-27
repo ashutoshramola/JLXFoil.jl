@@ -31,8 +31,9 @@ station(regime, flow, q::LayerState, x, gap) = station(regime, flow, q.shear, q.
 function station(regime::Regime, flow, shear, θ, δ, u, x, gap = zero(x))
     temperature = 1 - u^2 * flow.heating / 2          # relative to the stagnation temperature
     if !(temperature > 0 && u > 0 && θ > 0)
-        u *= NaN      # such a flow does not exist. Not a number spoils the point, but does not end the program
-        temperature *= NaN
+        # such a flow does not exist. Not a number spoils the point, but does not end the program
+        u *= oftype(u, NaN)
+        temperature *= oftype(temperature, NaN)
     end
     m = edge_mach2(flow, u)
     density = flow.density * temperature^(1 / flow.g)
